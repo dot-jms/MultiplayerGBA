@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Game Boy Advance (gba2js)</title>
+<style>
+  :root { color-scheme: dark; }
+  [hidden] { display: none !important; }
+  body { margin: 0; min-height: 100vh; background: #14161a; color: #d7dae0;
+         font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 40px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+  h1 { margin: 0; font-size: 20px; font-weight: 600; }
+  #gb-sub { margin: -8px 0 0; color: #8b93a1; font-size: 13px; }
+  #gb-screen { width: 960px; height: 640px; max-width: 100%; height: auto; image-rendering: pixelated; background: #000;
+               border: 10px solid #2a2e36; border-radius: 6px; box-sizing: content-box; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
+  button, select, input[type=file] { background: #232830; color: inherit; border: 1px solid #3a404b; border-radius: 6px; padding: 6px 12px; font: inherit; }
+  button { cursor: pointer; } button:hover { background: #2c323c; }
+  #gb-status { margin: 0; min-height: 1.5em; color: #8b93a1; font-size: 13px; text-align: center; }
+  #gb-loader { text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  table { border-collapse: collapse; font-size: 13px; }
+  td { padding: 2px 14px; } td:first-child { text-align: right; color: #8b93a1; }
+  #gb-mp { max-width: 560px; width: 100%; box-sizing: border-box; background: #1b1f26; border: 1px solid #3a404b; border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+  #gb-mp textarea { width: 100%; box-sizing: border-box; height: 64px; background: #14161a; color: inherit; border: 1px solid #3a404b; border-radius: 6px; padding: 6px; font: 12px ui-monospace, monospace; resize: vertical; }
+  #gb-mp h2 { margin: 0; font-size: 14px; } #gb-mp p { margin: 0; color: #8b93a1; font-size: 13px; }
+  #gb-mp .row { display: flex; gap: 8px; flex-wrap: wrap; } #gb-mp .col { flex: 1 1 220px; display: flex; flex-direction: column; gap: 6px; }
+  kbd { background: #232830; border: 1px solid #3a404b; border-radius: 4px; padding: 0 6px; font: 12px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="gb-title">Game Boy Advance</h1>
+  <p id="gb-sub"></p>
+
+  <div id="gb-loader">
+    <p>Choose a Game Boy Advance ROM (<code>.gba</code>) or drop it anywhere on this page.<br>
+       It is recompiled right here in your browser &mdash; nothing is uploaded.</p>
+    <input type="file" id="gb-file" accept=".gba,.agb,.bin,.rom,.js,text/javascript">
+  </div>
+
+  <div id="gb-game" hidden>
+    <canvas id="gb-screen" width="240" height="160"></canvas>
+  </div>
+  <div class="bar" id="gb-controls" hidden>
+    <button id="gb-pause">Pause</button>
+    <button id="gb-reset">Reset</button>
+    <select id="gb-aspect" title="Aspect ratio (changing it restarts the game)">
+      <option value="orig">Original 3:2</option>
+      <option value="wide" id="gb-opt-wide" hidden>Widescreen mod</option>
+      <option value="f304">Forced wide 304px (experimental)</option>
+      <option value="f400">Forced wide 400px (experimental)</option>
+    </select>
+    <select id="gb-scale" title="Scale">
+      <option value="1">1x</option><option value="2">2x</option><option value="3">3x</option><option value="4" selected>4x</option>
+    </select>
+    <button id="gb-load">Load ROM&hellip;</button>
+    <button id="gb-mute" title="Mute / unmute (M)">Sound: on</button>
+    <input type="range" id="gb-vol" min="0" max="100" value="60" title="Volume" style="width:80px">
+    <button id="gb-save" title="Download the recompiled JavaScript for this ROM">Download .js</button>
+    <button id="gb-mpbtn" title="Play a link-cable game with a friend over WebRTC">Multiplayer</button>
+    <span id="gb-fps"></span>
+  </div>
+  <div id="gb-mp" hidden>
+    <h2>Link cable multiplayer (2 players)</h2>
+    <p>Both players load the <b>same ROM</b>. One hosts, the other joins; you swap one code each (chat, DM, anything). No server involved. The game restarts on both sides when the link comes up, and works for games that use the GBA multi-player link mode.</p>
+    <div class="row"><button id="mp-nhost">Host nearby game</button><button id="mp-nfind">Find nearby games</button></div>
+    <div id="mp-nlist" style="margin:6px 0;font-size:14px"></div>
+    <p style="font-size:12px;color:#8b93a1">Nearby = same Wi-Fi/network and same game. Or use manual codes:</p>
+    <div class="row">
+      <div class="col"><button id="mp-host">Host a game</button>
+        <textarea id="mp-offer" readonly placeholder="Your host code appears here" hidden></textarea>
+        <button id="mp-copy-offer" hidden>Copy host code</button>
+        <textarea id="mp-answer" placeholder="Paste your friend's reply code here" hidden></textarea>
+        <button id="mp-connect" hidden>Connect</button></div>
+      <div class="col"><button id="mp-joinbtn">Join a game</button>
+        <textarea id="mp-code" placeholder="Paste the host's code here" hidden></textarea>
+        <button id="mp-join" hidden>Create reply code</button>
+        <textarea id="mp-reply" readonly placeholder="Your reply code appears here" hidden></textarea>
+        <button id="mp-copy-reply" hidden>Copy reply code</button></div>
+    </div>
+    <div class="row"><button id="mp-off" hidden>Disconnect</button><span id="mp-status" style="color:#8b93a1;font-size:13px"></span></div>
+  </div>
+  <p id="gb-status"></p>
+
+  <table>
+    <tr><td>D-pad</td><td><kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd></td></tr>
+    <tr><td>A / B</td><td><kbd>X</kbd> / <kbd>Z</kbd></td></tr>
+    <tr><td>L / R</td><td><kbd>A</kbd> / <kbd>S</kbd></td></tr>
+    <tr><td>Start / Select</td><td><kbd>Enter</kbd> / <kbd>Shift</kbd> or <kbd>Backspace</kbd></td></tr>
+  </table>
+</main>
+
+<script src="gba2js.js"></script>
+<script src="ppu.js"></script>
+<script src="widescreen.js"></script>
+<script src="apu.js"></script>
+<script src="link.js"></script>
+<script src="lobby.js"></script>
+<script>
+(function () {
+  'use strict';
+  // Everything lives in this closure: the generated game.js declares many globals (rom, m, r, w, rt, ...).
+  const $ = id => document.getElementById(id);
+  const FRAME_MS = 1000 / 59.7275, CYCLES_PER_FRAME = 280896;
+  let curKeys = 0, api = null, ppu = null, apu = null, running = false, acc = 0, last = 0, fpsT = 0, fpsN = 0, keysBound = false, looping = false, lastCode = '', lastName = 'game.js', saveKey = null, saveT = 0, lastRom = null, lastJs = null, profile = null;
+
+  const link = GBALink.create({
+    hello: () => ({ code: api ? api.header.gameCode : '', title: api ? api.header.title : '', size: api ? api.header.romSizeKB : 0 }),
+    onStart: id => {
+      if (!api.sio) { mpStatus('This page is using an old gba2js.js without link support - replace ALL files from the new zip and hard-refresh (Ctrl+Shift+R).', 'error'); link.close(true); return; }
+      // Build BOTH consoles fresh: a core that already ran the menu/single-player has warm caches and leftover state, which can make it diverge
+      // from the other tab's freshly built copy of the same console. start() re-binds video/audio/keys to the fresh local core.
+      window.GBRecomp = null; new Function(lastCode)(); const fresh = window.GBRecomp;
+      window.GBRecomp = null; new Function(lastCode)(); const rem = window.GBRecomp;
+      window.GBRecomp = fresh; start();
+      const blank = () => new Uint8Array(api.save.length).fill(0xFF);                 // link sessions run on a blank save on both sides (the cores must be identical)
+      api.loadSave(blank()); rem.loadSave(blank()); api.saveDirty = false;
+      api.sio.link(true, id); rem.sio.link(true, 1 - id); link.setRemote(rem, () => curKeys);
+      api.reset(); rem.reset(); ppu.clear(); acc = 0; running = true; $('gb-pause').textContent = 'Pause';
+    },
+    onStop: () => { if (api) { api.sio.link(false, 0); try { const sv = localStorage.getItem(saveKey); if (sv) api.loadSave(Uint8Array.from(atob(sv), c => c.charCodeAt(0))); else api.loadSave(new Uint8Array(api.save.length).fill(0xFF)); } catch (e) {} api.saveDirty = false; api.reset(); ppu.clear(); } },
+    onStatus: (msg, st) => { mpStatus(msg, st); if (st === 'linked' && typeof lobby !== 'undefined') lobby.stop(); },
+  });
+  function mpStatus(msg, st) {
+    $('mp-status').textContent = msg || ''; $('gb-mpbtn').textContent = link.active ? 'Multiplayer: P' + (link.role + 1) : 'Multiplayer';
+    $('mp-off').hidden = !(st && st !== 'idle');
+  }
+  const show = (id, v) => { $(id).hidden = !v; };
+  const mpErr = e => { link.close(true); mpStatus(e.message || String(e), 'idle'); $('mp-off').hidden = true; };
+  $('gb-mpbtn').onclick = function () { $('gb-mp').hidden = !$('gb-mp').hidden; this.blur(); };
+  $('mp-host').onclick = async function () {
+    if (!api) return mpStatus('Load a ROM first.');
+    ['mp-code', 'mp-join', 'mp-reply', 'mp-copy-reply'].forEach(i => show(i, false));
+    try { const c = await link.host(); $('mp-offer').value = c; ['mp-offer', 'mp-copy-offer', 'mp-answer', 'mp-connect'].forEach(i => show(i, true)); } catch (e) { mpErr(e); }
+  };
+  $('mp-connect').onclick = async function () { try { await link.accept($('mp-answer').value); } catch (e) { mpStatus(e.message || String(e)); } };
+  $('mp-joinbtn').onclick = function () {
+    if (!api) return mpStatus('Load a ROM first.');
+    ['mp-offer', 'mp-copy-offer', 'mp-answer', 'mp-connect'].forEach(i => show(i, false)); ['mp-code', 'mp-join'].forEach(i => show(i, true));
+  };
+  $('mp-join').onclick = async function () {
+    try { const c = await link.join($('mp-code').value); $('mp-reply').value = c; show('mp-reply', true); show('mp-copy-reply', true); } catch (e) { mpErr(e); }
+  };
+  const copier = (btn, src) => { $(btn).onclick = async function () { const t = $(src); t.select(); try { await navigator.clipboard.writeText(t.value); } catch (e) { document.execCommand('copy'); } const o = this.textContent; this.textContent = 'Copied'; setTimeout(() => { this.textContent = o; }, 1200); }; };
+  copier('mp-copy-offer', 'mp-offer'); copier('mp-copy-reply', 'mp-reply');
+  $('mp-off').onclick = function () { link.close(); lobby.stop(); };
+  const lobby = GBALobby({ link, gameKey: () => api ? api.header.gameCode : '', onStatus: m => mpStatus(m, 'hosting'),
+    onList: l => { const el = $('mp-nlist'); el.textContent = ''; l.forEach(g => { const b = document.createElement('button'); b.textContent = 'Join ' + g.name + "'s game"; b.onclick = async () => { try { await lobby.join(g.id); } catch (e) { mpStatus(e.message); } }; el.appendChild(b); }); } });
+  $('mp-nhost').onclick = async function () { if (!api) return mpStatus('Load a ROM first.'); try { await lobby.host('Player ' + Math.floor(Math.random() * 90 + 10)); } catch (e) { mpStatus(e.message); } };
+  $('mp-nfind').onclick = async function () { if (!api) return mpStatus('Load a ROM first.'); try { await lobby.start(); } catch (e) { mpStatus(e.message); } };
+
+  const status = msg => { $('gb-status').textContent = msg || ''; };
+
+  function loadScript(url, onFail) {
+    const s = document.createElement('script');
+    s.src = url;
+    s.onload = function () { start(); };
+    s.onerror = onFail || function () { status('Could not load the script.'); };
+    document.head.appendChild(s);
+  }
+
+  // Recompile a ROM (or run a pre-generated .js) and start it. Generated code runs inside a
+  // function scope, so a second ROM can be loaded without redeclaring globals.
+  async function loadFile(f) {
+    if (!f) return;
+    try {
+      status('Recompiling ' + f.name + '\u2026');
+      await new Promise(r => setTimeout(r, 20));                 // let the status paint
+      if (/\.js$/i.test(f.name)) {
+        lastJs = await f.text(); lastName = f.name;
+        const m = /const ROM_B64 = '([^']+)'/.exec(lastJs);      // recover the ROM so a widescreen patch can be applied
+        lastRom = m ? Uint8Array.from(atob(m[1]), c => c.charCodeAt(0)) : null;
+      } else {
+        lastJs = null; lastRom = new Uint8Array(await f.arrayBuffer()); lastName = f.name.replace(/\.[^.]*$/, '') + '.js';
+      }
+      build();
+    } catch (e) { status('Could not load ' + f.name + ': ' + e.message); console.error(e); }
+  }
+
+  // Compile lastRom/lastJs for the current aspect choice and start it. With a widescreen profile for the game the ROM is
+  // patched (if it is not already) and the PPU renders the wider frame; otherwise the game runs exactly as before.
+  function build() {
+    link.close();                                                // a new ROM/aspect means a new core: drop any link
+    window.GBRecomp = null;
+    const av = $('gb-aspect').value;
+    const found = lastRom ? GBAWide.find(lastRom) : null;
+    const wantWide = av !== 'orig';
+    const prof = av === 'wide' ? found : (wantWide ? GBAWide.forced(av === 'f400' ? 400 : 304) : null);
+    $('gb-opt-wide').hidden = !found;
+    profile = null;
+    let code = lastJs;
+    if (prof && wantWide) {
+      const st = prof.status(lastRom);
+      if (st === 'orig' || !code) code = GBA2JS.generate(st === 'orig' ? GBAWide.patch(lastRom, prof) : lastRom, lastName, { aotLimit: 30000 }).code;
+      profile = prof;
+    } else if (!code) code = GBA2JS.generate(lastRom, lastName, { aotLimit: 30000 }).code;
+    new Function(code)();
+    lastCode = code;
+    start();
+  }
+
+  function setScale(n) {
+    const w = ppu ? ppu.width : 240;
+    $('gb-screen').style.width = (w * n) + 'px';
+    $('gb-screen').style.height = (160 * n) + 'px';
+  }
+
+  function start() {
+    api = window.GBRecomp;
+    if (!api) { status('That script does not define GBRecomp - was it generated by gb2js.js?'); return; }
+    const h = api.header;
+    $('gb-title').textContent = h.title || 'Game Boy';
+    $('gb-sub').textContent = h.cartTypeName + ' \u00b7 ' + h.romSizeKB + ' KB ROM' + (h.ramSizeKB ? ' \u00b7 ' + h.ramSizeKB + ' KB RAM' : '');
+    $('gb-loader').hidden = true; $('gb-game').hidden = false; $('gb-controls').hidden = false;
+    status('');
+    ppu = GBAPPU.create($('gb-screen'), api, { profile: profile });
+    if (!keysBound) {                                            // bind once; always talks to the current ROM
+      keysBound = true;
+      GBAPPU.bindKeys({ setKeys: function (m) { curKeys = m; if (!link.active) api.setKeys(m); } }, window);
+    }
+    setScale($('gb-scale').value);
+    status(profile ? 'Widescreen: ' + profile.name : '');
+    GBAAPU.resume();                                              // loading a ROM is a user gesture
+    apu = GBAAPU.create(api);
+    if (apu.legacy) status('No sound: this .js was generated before sound support. Load the original ROM (.gb) to get audio.');
+    saveKey = 'gba2js-save-' + (h.gameCode || '') + '-' + (h.title || '');
+    try { const sv = localStorage.getItem(saveKey); if (sv) api.loadSave(Uint8Array.from(atob(sv), c => c.charCodeAt(0))); } catch (e) {}
+    api.reset();
+    running = true; $('gb-pause').textContent = 'Pause'; last = performance.now(); fpsT = last;
+    if (!looping) { looping = true; requestAnimationFrame(loop); }
+  }
+
+  function pump() {
+      try {
+        let n = 0;
+        while (acc >= FRAME_MS && n < 3) {
+          if (link.active && !link.beforeFrame(api)) break;      // waiting for the other player
+          if (link.active && link.runFrame) link.runFrame(api, CYCLES_PER_FRAME); else api.runCycles(CYCLES_PER_FRAME); apu.flush();
+          if (link.active) link.afterFrame(api);
+          acc -= FRAME_MS; n++;
+        }
+        if (acc > FRAME_MS) acc = FRAME_MS;
+        fpsN += n;
+      } catch (e) {
+        running = false; $('gb-pause').textContent = 'Resume';
+        status('Emulation stopped: ' + e.message + ' (PC=0x' + api.regs.PC.toString(16).toUpperCase() + ')');
+        console.error(e);
+      }
+  }
+
+  let fpsR = 0;
+  function loop(t) {
+    requestAnimationFrame(loop); fpsR++;
+    acc += Math.min(t - last, 100); last = t;                     // cap so a background tab doesn't fast-forward
+    if (running) pump(); else acc = 0;
+    ppu.present();
+    if (api.saveDirty && !link.active && t - saveT > 1000) {
+      saveT = t; api.saveDirty = false;
+      try { let s = ''; for (let i = 0; i < api.save.length; i++) s += String.fromCharCode(api.save[i]); localStorage.setItem(saveKey, btoa(s)); } catch (e) {}
+    }
+    if (t - fpsT >= 500) { const dt = t - fpsT; $('gb-fps').textContent = Math.round(fpsN * 1000 / dt) + ' emu fps (' + Math.round(fpsN * FRAME_MS * 100 / dt) + '% speed) \u00b7 screen ' + Math.round(fpsR * 1000 / dt) + ' Hz \u00b7 ' + (apu ? apu.debug() : ''); fpsT = t; fpsN = 0; fpsR = 0; }
+  }
+
+  $('gb-pause').onclick = function () {
+    running = !running; this.textContent = running ? 'Pause' : 'Resume';
+    if (running) { status(''); GBAAPU.resume(); } else if (apu) apu.suspend();
+  };
+  $('gb-reset').onclick = function () { api.reset(); ppu.clear(); GBAAPU.resume(); running = true; $('gb-pause').textContent = 'Pause'; status(''); };
+  function setMute(b) { GBAAPU.setMuted(b); $('gb-mute').textContent = 'Sound: ' + (b ? 'off' : 'on'); }
+  let muted = false;
+  $('gb-mute').onclick = function () { muted = !muted; setMute(muted); GBAAPU.resume(); this.blur(); };
+  $('gb-vol').oninput = function () { GBAAPU.setVolume(this.value / 100); };
+  addEventListener('keydown', e => { if ((e.key === 'm' || e.key === 'M') && !/^(TEXTAREA|INPUT)$/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey) { muted = !muted; setMute(muted); } });
+  ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, () => GBAAPU.resume()));
+  //          // autoplay-policy fallback
+  $('gb-aspect').onchange = function () { this.blur(); if (lastRom) build(); };
+  $('gb-scale').onchange = function () { setScale(this.value); this.blur(); };
+
+  $('gb-file').onchange = function () { loadFile(this.files[0]); this.value = ''; };
+  $('gb-save').onclick = function () {
+    if (!lastCode) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([lastCode], { type: 'text/javascript' }));
+    a.download = lastName; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  $('gb-load').onclick = function () { $('gb-file').click(); };
+  addEventListener('dragover', e => e.preventDefault());
+  addEventListener('drop', e => { e.preventDefault(); loadFile(e.dataTransfer.files[0]); });
+  status('Choose or drop a .gba file to begin.');
+})();
+</script>
+</body>
+</html>
