@@ -11,7 +11,7 @@
 [hidden]{display:none!important}
 html{background:#050605}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:10px 8px 28px;color:var(--g3);font:9px/1.7 var(--px);background:radial-gradient(rgba(155,188,15,.06) 1px,transparent 1.6px) 0 0/6px 6px,radial-gradient(circle at 50% 22%,#1b201b,#050605 78%);background-attachment:scroll,fixed;user-select:none;-webkit-user-select:none}
-#fit{position:relative;flex:none;transition:width .9s cubic-bezier(.4,0,.2,1),height .9s cubic-bezier(.4,0,.2,1)}
+#fit{position:relative;flex:none;overflow:hidden;transition:width .9s cubic-bezier(.4,0,.2,1),height .9s cubic-bezier(.4,0,.2,1)}
 #stage{position:absolute;left:0;top:0;width:760px;height:760px;transform-origin:0 0;transition:transform .9s cubic-bezier(.4,0,.2,1)}
 /* cartridge (GBA game pak) */
 #cart{position:absolute;left:255px;top:10px;width:250px;height:210px;z-index:1;cursor:pointer;filter:drop-shadow(0 12px 10px rgba(0,0,0,.55));-webkit-touch-callout:none}
@@ -32,7 +32,7 @@ body:has(#screenwrap.drag) #cart.empty #cartbody{animation-duration:.45s}
 .pins{position:absolute;left:10%;right:10%;bottom:0;height:9px;background:#34343a;box-shadow:inset 0 3px 3px #000}
 #fx{position:absolute;left:0;top:0;width:760px;height:400px;pointer-events:none;z-index:3}
 #flash{position:absolute;left:230px;width:300px;top:226px;height:6px;background:#fff;opacity:0;box-shadow:0 0 18px 6px #cfff30}
-#hint{position:absolute;left:0;width:760px;top:500px;text-align:center;font-size:9px;line-height:2;color:var(--g3);transition:opacity .4s;animation:blink2 1.2s steps(2) infinite}@keyframes blink2{50%{opacity:.45}}
+#hint{position:absolute;left:0;width:760px;top:530px;text-align:center;font-size:9px;line-height:2;color:var(--g3);transition:opacity .4s;animation:blink2 1.2s steps(2) infinite}@keyframes blink2{50%{opacity:.45}}
 body.has-cart #hint{opacity:0;animation:none}
 /* console */
 #gb{position:absolute;left:0;top:230px;opacity:0;transform:translateY(140px);pointer-events:none;transition:opacity .7s,transform .9s cubic-bezier(.2,.8,.2,1);width:760px;height:430px;z-index:2;background:linear-gradient(150deg,#5a4aa8,#463a8c 50%,#382d76);border-radius:70px 70px 90px 90px / 60px 60px 110px 110px;box-shadow:inset 3px 3px 0 rgba(255,255,255,.28),inset -4px -5px 0 rgba(0,0,0,.25),0 0 0 2px #261e55,0 26px 40px rgba(0,0,0,.55);-webkit-touch-callout:none}
@@ -130,7 +130,7 @@ body:not(.powered) #ov>*{visibility:hidden}
   <label>Zoom <select id="gb-scale"><option value="fit">Fit</option><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option></select></label>
   <input type="file" id="gb-file" accept=".gba,.agb,.bin,.rom,.js,text/javascript" hidden>
 </div>
-<div id="gb-status"></div><div id="gb-sub"></div><span id="gb-fps"></span>
+<div id="gb-status"></div><h1 id="gb-title"></h1><div id="gb-sub"></div><span id="gb-fps"></span>
 <div id="gb-mp" hidden>
   <h2>Link cable multiplayer (2 players)</h2>
   <p>Both players load the SAME ROM. One hosts, the other joins; you swap one code each (chat, DM, anything). No server involved. The game restarts on both sides when the link comes up, and works for games that use the GBA multi-player link mode.</p>
@@ -389,11 +389,10 @@ body:not(.powered) #ov>*{visibility:hidden}
   gbEl.addEventListener('contextmenu', e => e.preventDefault());
   function toggleFS() { if (!api) return; const w = $('screenwrap'); if (document.fullscreenElement) document.exitFullscreen(); else if (w.requestFullscreen) w.requestFullscreen().catch(() => {}); }
   $('gb-fs').onclick = function () { this.blur(); toggleFS(); };
-  const VIEWS = { idle: [380, -10], full: [700, 0], compact: [700, -130] };
-  function fit() { const z = $('gb-scale').value || 'fit', W = 760, v = VIEWS[view], H = v[0] > 0 ? v[0] : 700 - 130,
-      s = z === 'fit' ? Math.max(.3, Math.min(2, (innerWidth - 20) / W, (innerHeight - 190) / (view === 'compact' ? 570 : view === 'idle' ? 380 : 700))) : (+z) / 100;
-    const h = view === 'compact' ? 570 : view === 'idle' ? 380 : 700;
-    $('stage').style.transform = 'scale(' + s + ') translateY(' + (view === 'compact' ? -130 : view === 'idle' ? -10 : 0) + 'px)'; $('fit').style.width = W * s + 'px'; $('fit').style.height = h * s + 'px'; }
+  const VIEWS = { idle: [320, -300], full: [700, 0], compact: [570, -130] };
+  function fit() { const z = $('gb-scale').value || 'fit', W = 760, v = VIEWS[view], H = v[0],
+      s = z === 'fit' ? Math.max(.3, Math.min(2, (innerWidth - 20) / W, (innerHeight - 190) / H)) : (+z) / 100;
+    $('stage').style.transform = 'scale(' + s + ') translateY(' + v[1] + 'px)'; $('fit').style.width = W * s + 'px'; $('fit').style.height = H * s + 'px'; }
   try { $('gb-scale').value = localStorage.getItem('gba2js:zoom') || 'fit'; } catch (e) {} if (!$('gb-scale').value) $('gb-scale').value = 'fit';
   $('gb-scale').onchange = function () { try { localStorage.setItem('gba2js:zoom', this.value); } catch (e) {} this.blur(); fit(); };
   addEventListener('resize', fit); $('stage').style.transition = $('fit').style.transition = 'none'; fit(); cart.style.transform = 'translateY(' + IDLE + 'px)';
