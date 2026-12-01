@@ -83,6 +83,14 @@ body:not(.powered) #ov>*{visibility:hidden}
 #screenwrap:fullscreen #gb-screen{width:100vw!important;height:100vh!important;object-fit:contain}
 #screenwrap:-webkit-full-screen{background:#000;box-shadow:none}
 #screenwrap:-webkit-full-screen #gb-screen{width:100vw!important;height:100vh!important;object-fit:contain}
+#km{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;background:rgba(4,18,4,.8);padding:12px}#km.open{display:flex}
+.mbox{width:100%;max-width:620px;max-height:94vh;overflow:auto;background:var(--g3);color:#0f380f;border:4px solid #0f380f;box-shadow:0 0 0 4px var(--g2),0 20px 50px #000;padding:16px 16px 18px}
+.mbox h2{margin:0 0 10px;font-size:14px;text-align:center}
+.krow{display:grid;grid-template-columns:minmax(90px,1.3fr) repeat(3,minmax(0,1fr));gap:6px;align-items:center;margin:6px 0;font-size:8px}
+.slot{font:8px var(--px);color:#0f380f;background:var(--g2);border:2px solid #0f380f;padding:7px 2px;cursor:pointer;min-height:30px;overflow:hidden;white-space:nowrap}.slot:hover{background:#aacd20}
+.slot.lis{background:#0f380f;color:var(--g3);animation:kblink .6s steps(2) infinite}@keyframes kblink{50%{opacity:.55}}
+.khint{font-size:7px;line-height:2;margin:12px 0}.kbtns{display:flex;gap:10px;justify-content:center}
+.kbtns .btn{color:#c8e070}
 /* toolbar */
 #ctl{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center;margin-top:14px;max-width:700px}
 .btn,select,input[type=file]{font:9px var(--px);color:#c8e070;background:var(--g1);border:2px solid var(--g3);padding:9px 11px;cursor:pointer;box-shadow:0 4px 0 #061a06;border-radius:0;text-transform:uppercase}
@@ -134,6 +142,7 @@ body:not(.powered) #ov>*{visibility:hidden}
   <button class="btn" id="gb-save" title="Download the recompiled JavaScript for this ROM">Save .js</button>
   <button class="btn" id="gb-mpbtn" title="Play a link-cable game with a friend over WebRTC">Multiplayer</button>
   </span>
+  <button class="btn" id="gb-keys">Keys</button>
   <button class="btn" id="gb-fs">Fullscreen</button>
   <label>Zoom <select id="gb-scale"><option value="fit">Fit</option><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option></select></label>
   <input type="file" id="gb-file" accept=".gba,.agb,.bin,.rom,.js,text/javascript" hidden>
@@ -159,6 +168,7 @@ body:not(.powered) #ov>*{visibility:hidden}
   </div>
   <div class="row"><button id="mp-off" hidden>Disconnect</button><span id="mp-status"></span></div>
 </div>
+<div id="km"><div class="mbox"><h2>CONTROLS</h2><div id="kbody"></div><p class="khint">Click a slot, then press a key. Del clears the slot, Esc cancels, right-click also clears. A key can only belong to one action.</p><div class="kbtns"><button class="btn" id="kreset">Defaults</button><button class="btn" id="kclose">Close</button></div></div></div>
 <div id="help">D-PAD ARROWS · A X · B Z · L A · R S · START ENTER · SELECT SHIFT/BKSP · M MUTE · DROP A ROM TO SWAP GAMES, CLICK THE CARTRIDGE TO EJECT</div>
 
 <script src="gba2js.js"></script>
@@ -342,7 +352,7 @@ body:not(.powered) #ov>*{visibility:hidden}
   let muted = false;
   $('gb-mute').onclick = function () { muted = !muted; setMute(muted); GBAAPU.resume(); this.blur(); };
   $('gb-vol').oninput = function () { GBAAPU.setVolume(this.value / 100); };
-  addEventListener('keydown', e => { if ((e.key === 'm' || e.key === 'M') && !/^(TEXTAREA|INPUT)$/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey) { muted = !muted; setMute(muted); } });
+  addEventListener('keydown', e => { if (!modalOpen && CODE[e.code] === 'mute' && !/^(TEXTAREA|INPUT)$/.test(e.target.tagName) && !e.ctrlKey && !e.metaKey) { muted = !muted; setMute(muted); } });
   ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, () => GBAAPU.resume()));
   //          // autoplay-policy fallback
   $('gb-aspect').onchange = function () { this.blur(); if (lastRom) build(); };
@@ -406,6 +416,35 @@ body:not(.powered) #ov>*{visibility:hidden}
   addEventListener('resize', fit); $('stage').style.transition = $('fit').style.transition = 'none'; fit(); cart.style.transform = 'translateY(' + IDLE + 'px)';
   setTimeout(() => { $('stage').style.transition = $('fit').style.transition = ''; }, 80);
   addEventListener('dragover', () => $('screenwrap').classList.add('drag')); addEventListener('dragleave', () => $('screenwrap').classList.remove('drag')); addEventListener('drop', () => $('screenwrap').classList.remove('drag'));
+
+  /* ---------- key bindings (edits GBAPPU.KEYMAP in place, which bindKeys reads live) ---------- */
+  const ACT = [['up', 'D-PAD UP', 0x40], ['down', 'D-PAD DOWN', 0x80], ['left', 'D-PAD LEFT', 0x20], ['right', 'D-PAD RIGHT', 0x10], ['a', 'A BUTTON', 1], ['b', 'B BUTTON', 2], ['l', 'L BUTTON', 0x200], ['r', 'R BUTTON', 0x100], ['start', 'START', 8], ['select', 'SELECT', 4], ['mute', 'MUTE SOUND', 0]];
+  const DEF = { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'], a: ['KeyX'], b: ['KeyZ'], l: ['KeyA'], r: ['KeyS'], start: ['Enter'], select: ['ShiftLeft', 'ShiftRight', 'Backspace'], mute: ['KeyM'] };
+  let BIND = {}, CODE = {}, modalOpen = false, listen = null;
+  function loadBind(reset) { let st = {}; if (!reset) try { st = JSON.parse(localStorage.getItem('gba2js:keys') || '{}') || {}; } catch (e) {}
+    const o = {}; for (const k in DEF) { const v = Array.isArray(st[k]) ? st[k].filter(x => typeof x === 'string') : DEF[k].slice(); o[k] = v.concat(['', '', '']).slice(0, 3); } return o; }
+  function kname(c) { if (!c) return '-'; const m = { ArrowUp: '\u2191', ArrowDown: '\u2193', ArrowLeft: '\u2190', ArrowRight: '\u2192', Space: 'Space', Enter: 'Enter', Backspace: 'Bksp', ShiftLeft: 'L-Shift', ShiftRight: 'R-Shift', ControlLeft: 'L-Ctrl', ControlRight: 'R-Ctrl', AltLeft: 'L-Alt', AltRight: 'R-Alt', Tab: 'Tab', Delete: 'Del' };
+    if (m[c]) return m[c]; let r = /^Key(.)$/.exec(c) || /^Digit(.)$/.exec(c); if (r) return r[1]; r = /^Numpad(.+)$/.exec(c); return r ? 'Num' + r[1] : c; }
+  function saveBind() { try { localStorage.setItem('gba2js:keys', JSON.stringify(BIND)); } catch (e) {}
+    const km = GBAPPU.KEYMAP; for (const c in km) delete km[c]; CODE = {};
+    ACT.forEach(([a, , bit]) => BIND[a].forEach(c => { if (!c) return; CODE[c] = a; if (bit) km[c] = bit; }));
+    const f = a => kname(BIND[a].find(Boolean) || '');
+    $('help').textContent = 'D-PAD ' + ['up', 'left', 'down', 'right'].map(f).join(' ') + ' \u00b7 A ' + f('a') + ' \u00b7 B ' + f('b') + ' \u00b7 L ' + f('l') + ' \u00b7 R ' + f('r') + ' \u00b7 START ' + f('start') + ' \u00b7 SELECT ' + f('select') + ' \u00b7 MUTE ' + f('mute') + ' \u00b7 DROP A ROM TO SWAP GAMES, CLICK THE CARTRIDGE TO EJECT'; }
+  function renderKeys() { $('kbody').innerHTML = ACT.map(([a, n]) => '<div class="krow"><span>' + n + '</span>' + BIND[a].map((c, i) => { const on = listen && listen.a === a && listen.s === i; return '<button class="slot' + (on ? ' lis' : '') + '" data-a="' + a + '" data-s="' + i + '">' + (on ? 'PRESS KEY' : kname(c)) + '</button>'; }).join('') + '</div>').join(''); }
+  function assign(a, s2, c) { if (c === 'Delete') BIND[a][s2] = ''; else { for (const k in BIND) BIND[k] = BIND[k].map(x => x === c ? '' : x); BIND[a][s2] = c; } saveBind(); }
+  function openKeys() { modalOpen = true; listen = null; tset(0); if (kb) kb.release(0x3FF); renderKeys(); $('km').classList.add('open'); }
+  function closeKeys() { modalOpen = false; listen = null; $('km').classList.remove('open'); }
+  $('gb-keys').onclick = function () { this.blur(); openKeys(); }; $('kclose').onclick = closeKeys;
+  $('km').addEventListener('click', e => { if (e.target === $('km')) closeKeys(); });
+  $('kreset').onclick = () => { BIND = loadBind(true); listen = null; saveBind(); renderKeys(); };
+  $('kbody').addEventListener('click', e => { const b = e.target.closest('.slot'); if (!b) return; listen = { a: b.dataset.a, s: +b.dataset.s }; renderKeys(); });
+  $('kbody').addEventListener('contextmenu', e => { const b = e.target.closest('.slot'); if (!b) return; e.preventDefault(); assign(b.dataset.a, +b.dataset.s, 'Delete'); listen = null; renderKeys(); });
+  addEventListener('keydown', e => { if (!modalOpen) return; e.preventDefault(); e.stopImmediatePropagation();
+    if (!listen) { if (e.code === 'Escape') closeKeys(); return; }
+    if (!e.code || e.code === 'Unidentified') return;
+    if (e.code === 'Escape') { listen = null; renderKeys(); return; } assign(listen.a, listen.s, e.code); listen = null; renderKeys(); }, true);
+  addEventListener('keyup', e => { if (modalOpen) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+  BIND = loadBind(); saveBind();
 
   /* ---------- on-screen buttons (touch / mouse) ---------- */
   let tmask = 0;
