@@ -4,92 +4,154 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Game Boy Advance (gba2js)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
 <style>
-  :root { color-scheme: dark; }
-  [hidden] { display: none !important; }
-  body { margin: 0; min-height: 100vh; background: #14161a; color: #d7dae0;
-         font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 1000px; margin: 0 auto; padding: 24px 16px 40px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
-  h1 { margin: 0; font-size: 20px; font-weight: 600; }
-  #gb-sub { margin: -8px 0 0; color: #8b93a1; font-size: 13px; }
-  #gb-screen { width: 960px; height: 640px; max-width: 100%; height: auto; image-rendering: pixelated; background: #000;
-               border: 10px solid #2a2e36; border-radius: 6px; box-sizing: content-box; }
-  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: center; }
-  button, select, input[type=file] { background: #232830; color: inherit; border: 1px solid #3a404b; border-radius: 6px; padding: 6px 12px; font: inherit; }
-  button { cursor: pointer; } button:hover { background: #2c323c; }
-  #gb-status { margin: 0; min-height: 1.5em; color: #8b93a1; font-size: 13px; text-align: center; }
-  #gb-loader { text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
-  table { border-collapse: collapse; font-size: 13px; }
-  td { padding: 2px 14px; } td:first-child { text-align: right; color: #8b93a1; }
-  #gb-mp { max-width: 560px; width: 100%; box-sizing: border-box; background: #1b1f26; border: 1px solid #3a404b; border-radius: 8px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
-  #gb-mp textarea { width: 100%; box-sizing: border-box; height: 64px; background: #14161a; color: inherit; border: 1px solid #3a404b; border-radius: 6px; padding: 6px; font: 12px ui-monospace, monospace; resize: vertical; }
-  #gb-mp h2 { margin: 0; font-size: 14px; } #gb-mp p { margin: 0; color: #8b93a1; font-size: 13px; }
-  #gb-mp .row { display: flex; gap: 8px; flex-wrap: wrap; } #gb-mp .col { flex: 1 1 220px; display: flex; flex-direction: column; gap: 6px; }
-  kbd { background: #232830; border: 1px solid #3a404b; border-radius: 4px; padding: 0 6px; font: 12px ui-monospace, monospace; }
+:root{--g1:#306230;--g2:#8bac0f;--g3:#9bbc0f;--ink:#2b2b6a;--px:'Press Start 2P','Courier New',ui-monospace,monospace}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html{background:#050605}
+body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:10px 8px 28px;color:var(--g3);font:9px/1.7 var(--px);background:radial-gradient(rgba(155,188,15,.06) 1px,transparent 1.6px) 0 0/6px 6px,radial-gradient(circle at 50% 22%,#1b201b,#050605 78%);background-attachment:scroll,fixed;user-select:none;-webkit-user-select:none}
+#fit{position:relative;flex:none;transition:width .9s cubic-bezier(.4,0,.2,1),height .9s cubic-bezier(.4,0,.2,1)}
+#stage{position:absolute;left:0;top:0;width:760px;height:760px;transform-origin:0 0;transition:transform .9s cubic-bezier(.4,0,.2,1)}
+/* cartridge (GBA game pak) */
+#cart{position:absolute;left:255px;top:10px;width:250px;height:210px;z-index:1;cursor:pointer;filter:drop-shadow(0 12px 10px rgba(0,0,0,.55));-webkit-touch-callout:none}
+#cartbody{position:absolute;inset:0;background:linear-gradient(165deg,#c9c7cf,#b2b0ba 55%,#9d9ba6);clip-path:polygon(0 0,100% 0,100% 80%,95% 84%,95% 100%,5% 100%,5% 84%,0 80%);border-radius:14px 14px 0 0;box-shadow:inset 0 2px 0 #e6e4ee,inset 3px 0 0 rgba(255,255,255,.25),inset -3px 0 0 rgba(0,0,0,.12)}
+#cart.empty #cartbody{animation:bob 2.2s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-8px)}}
+body:has(#screenwrap.drag) #cart{filter:drop-shadow(0 0 16px #cfff30)}
+body:has(#screenwrap.drag) #cart.empty #cartbody{animation-duration:.45s}
+.grip{position:absolute;top:9px;left:14px;width:46px;height:18px;border-radius:3px;background:repeating-linear-gradient(90deg,rgba(0,0,0,.28) 0 2px,rgba(255,255,255,.3) 2px 3px,transparent 3px 7px);box-shadow:inset 0 2px 3px rgba(0,0,0,.2)}.grip.r{left:auto;right:14px}
+.well{position:absolute;left:14px;top:34px;width:222px;height:146px;border-radius:9px;background:#8d8b96;box-shadow:inset 0 3px 5px rgba(0,0,0,.45),0 1px 0 rgba(255,255,255,.35)}
+.label{position:absolute;left:8px;top:8px;right:8px;bottom:8px;border-radius:5px;overflow:hidden;background:var(--lc,#e6e3d6);color:var(--lt,#222);box-shadow:inset 0 0 0 2px rgba(0,0,0,.3)}
+#cart.empty .label{background:repeating-linear-gradient(45deg,#d9d6c9 0 6px,#cfccbe 6px 12px);color:#6d6a5c}
+.lb-bar{height:20px;background:#2a1f66;color:#e8e8f0;display:flex;align-items:center;justify-content:space-between;padding:0 8px;font-size:7px}.lb-bar b{font-weight:400;letter-spacing:1px}
+.lb-title{padding:9px 8px 0;font-size:12px;line-height:1.3;text-transform:uppercase;word-break:break-word;max-height:46px;overflow:hidden}
+.lb-sub{padding:8px 8px 0;font-size:7px;line-height:1.6}#cart:not(.empty) .lb-sub{display:none}
+.lb-art{position:absolute;left:0;right:0;bottom:0;height:46px;background:radial-gradient(circle at 78% 40%,rgba(255,255,255,.75) 0 10px,transparent 11px),linear-gradient(transparent 62%,rgba(0,0,0,.2) 62%),repeating-linear-gradient(135deg,rgba(255,255,255,.3) 0 10px,transparent 10px 20px)}#cart.empty .lb-art{display:none}
+.dmg{position:absolute;left:0;right:0;top:186px;text-align:center;font-size:5px;color:rgba(0,0,0,.4)}
+.pins{position:absolute;left:10%;right:10%;bottom:0;height:9px;background:#34343a;box-shadow:inset 0 3px 3px #000}
+#fx{position:absolute;left:0;top:0;width:760px;height:400px;pointer-events:none;z-index:3}
+#flash{position:absolute;left:230px;width:300px;top:226px;height:6px;background:#fff;opacity:0;box-shadow:0 0 18px 6px #cfff30}
+#hint{position:absolute;left:0;width:760px;top:500px;text-align:center;font-size:9px;line-height:2;color:var(--g3);transition:opacity .4s;animation:blink2 1.2s steps(2) infinite}@keyframes blink2{50%{opacity:.45}}
+body.has-cart #hint{opacity:0;animation:none}
+/* console */
+#gb{position:absolute;left:0;top:230px;opacity:0;transform:translateY(140px);pointer-events:none;transition:opacity .7s,transform .9s cubic-bezier(.2,.8,.2,1);width:760px;height:430px;z-index:2;background:linear-gradient(150deg,#5a4aa8,#463a8c 50%,#382d76);border-radius:70px 70px 90px 90px / 60px 60px 110px 110px;box-shadow:inset 3px 3px 0 rgba(255,255,255,.28),inset -4px -5px 0 rgba(0,0,0,.25),0 0 0 2px #261e55,0 26px 40px rgba(0,0,0,.55);-webkit-touch-callout:none}
+body.has-cart #gb{opacity:1;transform:none;pointer-events:auto}
+#gb.click{animation:clk .17s}@keyframes clk{50%{transform:translateY(3px)}}
+.slotbar{position:absolute;left:255px;top:-4px;width:250px;height:11px;background:#1d1840;border-radius:3px 3px 0 0;box-shadow:inset 0 3px 3px #000}
+.shoulder{position:absolute;top:-10px;width:120px;height:26px;background:linear-gradient(#6a59b8,#4a3d92);border-radius:14px 14px 0 0;box-shadow:inset 0 3px 0 rgba(255,255,255,.3),0 0 0 2px #261e55;cursor:pointer;touch-action:none;font:9px var(--px);color:#cfc9f5;text-align:center;line-height:22px;transition:transform .04s}
+.shoulder.on{transform:translateY(5px)}#sL{left:36px}#sR{right:36px}
+#bezel{position:absolute;left:112px;top:30px;width:536px;height:368px;background:linear-gradient(#4b4d5e,#3a3c4a);border-radius:14px 14px 46px 46px;box-shadow:inset 0 4px 8px rgba(0,0,0,.55),0 2px 0 rgba(255,255,255,.3)}
+.bz-text{position:absolute;left:0;right:0;top:10px;display:flex;align-items:center;gap:8px;padding:0 26px;font-size:6px;color:#c9cbe0;letter-spacing:.5px;white-space:nowrap}
+.bz-text::before,.bz-text::after{content:'';flex:1;height:5px;border-top:1px solid #a23a68;border-bottom:1px solid #3b4f9a}
+.led{position:absolute;left:10px;top:150px;width:9px;height:9px;border-radius:50%;background:#4a1d22;box-shadow:inset 0 1px 2px #000}body.powered .led{background:#ff2a2a;box-shadow:0 0 8px 2px #f33}
+#screenwrap{position:absolute;left:28px;top:32px;width:480px;height:320px;background:#101018;overflow:hidden;border-radius:2px;box-shadow:0 0 0 2px #1a1b24;display:flex;align-items:center;justify-content:center}
+#screenwrap::after{content:'';position:absolute;inset:0;pointer-events:none;background:linear-gradient(135deg,rgba(255,255,255,.1),transparent 38%);box-shadow:inset 0 0 16px rgba(0,0,0,.4)}
+#gb-game{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+#gb-screen{display:block;image-rendering:pixelated;background:#000;opacity:0;transition:opacity .5s}body.powered #gb-screen{opacity:1}
+#ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:10px;color:#9bbc0f;text-align:center;cursor:pointer;padding:14px;line-height:1.7;z-index:2}
+body:not(.powered) #ov>*{visibility:hidden}
+#ov.gone{display:none}
+#ovt{font-size:9px}
+#gb-status{margin:0;min-height:12px;font-size:8px;color:var(--g2);text-align:center;user-select:text;max-width:600px}
+#brand{position:absolute;left:0;right:0;top:404px;text-align:center;font:italic 400 15px/1 var(--px);color:#d8d2ff;letter-spacing:1px}
+#brand small{font:normal 6px var(--px);letter-spacing:2px;margin-left:8px;color:#a9a0e0}
+#dpad{position:absolute;left:30px;top:150px;width:100px;height:100px;touch-action:none;cursor:pointer}
+#dpad::before{content:'';position:absolute;inset:-8px;border-radius:50%;background:#3a2f7c;box-shadow:inset 0 3px 6px rgba(0,0,0,.45),0 1px 0 rgba(255,255,255,.2)}
+#cross{position:absolute;inset:0;transition:transform .05s;transform:perspective(260px) rotateX(calc(var(--ry,0)*9deg)) rotateY(calc(var(--rx,0)*9deg))}
+#cross i{position:absolute;background:linear-gradient(#3b3b43,#25252b);border-radius:6px;box-shadow:0 3px 0 #101014,0 6px 6px rgba(0,0,0,.4)}
+#cross .h{left:0;top:32px;width:100px;height:36px}#cross .v{left:32px;top:0;width:36px;height:100px}
+#cross u{position:absolute;left:36px;top:36px;width:28px;height:28px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#2e2e35,#1b1b20)}
+#ab{position:absolute;right:20px;top:160px;width:130px;height:84px;touch-action:none}
+#ab b{position:absolute;width:52px;height:52px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#d9dbe8,#9a9cb4 55%,#6b6d88);box-shadow:0 5px 0 #3e4058,0 8px 8px rgba(0,0,0,.4);cursor:pointer;touch-action:none;transition:transform .04s,box-shadow .04s;font:normal 11px/52px var(--px);text-align:center;color:#2b2b6a}
+#ab b::before{content:'';position:absolute;inset:-8px}
+#ab b[data-b="2"]{left:0;top:30px}#ab b[data-b="1"]{left:76px;top:0}
+#ab b.on{transform:translateY(4px);box-shadow:0 1px 0 #3e4058,0 2px 3px rgba(0,0,0,.4);filter:brightness(.9)}
+#ss{position:absolute;left:0;top:0;width:760px}
+#ss b{position:absolute;top:332px;display:block;width:54px;height:14px;border-radius:7px;background:linear-gradient(#9a9aa8,#6c6c7a);box-shadow:0 3px 0 #4a4a58,0 5px 5px rgba(0,0,0,.35);cursor:pointer;touch-action:none;transition:transform .04s,box-shadow .04s}
+#ss b::before{content:'';position:absolute;inset:-10px -4px -16px}
+#ss b:first-child{left:36px}#ss b:last-child{left:672px}#ss b::after{content:attr(data-n);position:absolute;top:20px;left:-8px;width:70px;text-align:center;font:normal 6px var(--px);color:#d8d2ff}
+#ss b.on{transform:translateY(2px);box-shadow:0 1px 0 #4a4a58}
+#spk{position:absolute;right:26px;top:300px;display:flex;gap:6px;transform:rotate(-30deg)}
+#spk i{width:6px;height:40px;border-radius:3px;background:#2d2466;box-shadow:inset 1px 2px 2px rgba(0,0,0,.5),1px 1px 0 rgba(255,255,255,.2)}
+#dpadwrap{position:absolute;left:0;top:0;width:112px;height:368px}
+#abwrap{position:absolute;left:648px;top:30px;width:112px;height:368px}
+#dpadwrap #dpad{left:6px;top:120px}#abwrap #ab{left:-6px;right:auto;top:130px;width:130px}
+#sswrap{position:absolute;left:0;top:0;width:760px;height:0}
+/* toolbar */
+#ctl{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center;margin-top:14px;max-width:700px}
+.btn,select,input[type=file]{font:9px var(--px);color:#c8e070;background:var(--g1);border:2px solid var(--g3);padding:9px 11px;cursor:pointer;box-shadow:0 4px 0 #061a06;border-radius:0;text-transform:uppercase}
+.btn:hover{background:#3f7a3a}.btn:active{transform:translateY(3px);box-shadow:0 1px 0 #061a06}.btn:disabled{opacity:.35;cursor:default;transform:none;background:var(--g1)}
+#gb-vol{width:80px;accent-color:var(--g3)}
+#gb-fps{font-size:7px;color:var(--g2)}
+#gb-loader{display:none}
+#gb-sub{font-size:7px;color:var(--g2);margin:6px 0 0;min-height:12px}
+#gb-title{display:none}
+#gb-mp{max-width:620px;width:100%;margin-top:14px;background:var(--g3);color:#0f380f;border:4px solid #0f380f;box-shadow:0 0 0 4px var(--g2),0 20px 50px #000;padding:14px;display:flex;flex-direction:column;gap:10px;font-size:8px;line-height:1.8;user-select:text}
+#gb-mp h2{margin:0;font-size:11px}#gb-mp p{margin:0}
+#gb-mp textarea{width:100%;height:64px;background:#cfe36a;color:#0f380f;border:2px solid #0f380f;padding:6px;font:11px ui-monospace,monospace;resize:vertical}
+#gb-mp .row{display:flex;gap:8px;flex-wrap:wrap}#gb-mp .col{flex:1 1 220px;display:flex;flex-direction:column;gap:8px}
+#gb-mp button{font:8px var(--px);color:#c8e070;background:#306230;border:2px solid #0f380f;padding:8px 10px;cursor:pointer;box-shadow:0 3px 0 #061a06;text-transform:uppercase}
+#gb-mp button:active{transform:translateY(2px);box-shadow:0 1px 0 #061a06}
+#help{max-width:640px;margin-top:8px;font-size:7px;line-height:2;color:var(--g2);opacity:.75;text-align:center}
 </style>
 </head>
 <body>
-<main>
-  <h1 id="gb-title">Game Boy Advance</h1>
-  <p id="gb-sub"></p>
-
-  <div id="gb-loader">
-    <p>Choose a Game Boy Advance ROM (<code>.gba</code>) or drop it anywhere on this page.<br>
-       It is recompiled right here in your browser &mdash; nothing is uploaded.</p>
-    <input type="file" id="gb-file" accept=".gba,.agb,.bin,.rom,.js,text/javascript">
+<div id="fit"><div id="stage">
+<div id="cart" class="empty" title="Click to choose a ROM, or drag one anywhere onto the page"><div id="cartbody"><i class="grip"></i><i class="grip r"></i><div class="well"><div class="label"><div class="lb-bar"><b>GBA2JS</b><span>GAME PAK</span></div><div class="lb-title" id="cartTitle">INSERT GAME</div><div class="lb-sub">DROP A .GBA OR .JS HERE</div><div class="lb-art"></div></div></div><span class="dmg">AGB-GBA2JS-USA</span><i class="pins"></i></div></div>
+<div id="hint">DROP A GAME HERE<br>OR CLICK THE CARTRIDGE</div><div id="fx"><div id="flash"></div></div>
+<div id="gb"><div class="slotbar"></div>
+<div class="shoulder" id="sL" data-b="512">L</div><div class="shoulder" id="sR" data-b="256">R</div>
+<div id="bezel"><div class="bz-text">GAME BOY ADVANCE</div><div class="led"></div>
+<div id="screenwrap"><div id="gb-game"><canvas id="gb-screen" width="240" height="160"></canvas></div><div id="ov"><div id="ovt"></div></div></div></div>
+<div id="dpadwrap"><div id="dpad"><div id="cross"><i class="h"></i><i class="v"></i><u></u></div></div></div>
+<div id="abwrap"><div id="ab"><b data-b="2">B</b><b data-b="1">A</b></div></div>
+<div id="sswrap"><div id="ss"><b data-b="4" data-n="SELECT"></b><b data-b="8" data-n="START"></b></div></div>
+<div id="brand">GBA2JS<small>JS RECOMPILER</small></div>
+</div></div></div>
+<div id="gb-loader"></div>
+<div class="bar" id="ctl">
+  <button class="btn" id="gb-eject" disabled>Eject</button>
+  <span id="gb-controls" style="display:contents" hidden>
+  <button class="btn" id="gb-pause">Pause</button>
+  <button class="btn" id="gb-reset">Reset</button>
+  <select id="gb-aspect" title="Aspect ratio (changing it restarts the game)">
+    <option value="orig">Original 3:2</option>
+    <option value="wide" id="gb-opt-wide" hidden>Widescreen mod</option>
+    <option value="f304">Wide 304px (exp.)</option>
+    <option value="f400">Wide 400px (exp.)</option>
+  </select>
+  <button class="btn" id="gb-mute" title="Mute / unmute (M)">Sound: on</button>
+  <input type="range" id="gb-vol" min="0" max="100" value="60" title="Volume">
+  <button class="btn" id="gb-save" title="Download the recompiled JavaScript for this ROM">Save .js</button>
+  <button class="btn" id="gb-mpbtn" title="Play a link-cable game with a friend over WebRTC">Multiplayer</button>
+  </span>
+  <button class="btn" id="gb-fs">Fullscreen</button>
+  <label>Zoom <select id="gb-scale"><option value="fit">Fit</option><option value="100">100%</option><option value="125">125%</option><option value="150">150%</option></select></label>
+  <input type="file" id="gb-file" accept=".gba,.agb,.bin,.rom,.js,text/javascript" hidden>
+</div>
+<div id="gb-status"></div><div id="gb-sub"></div><span id="gb-fps"></span>
+<div id="gb-mp" hidden>
+  <h2>Link cable multiplayer (2 players)</h2>
+  <p>Both players load the SAME ROM. One hosts, the other joins; you swap one code each (chat, DM, anything). No server involved. The game restarts on both sides when the link comes up, and works for games that use the GBA multi-player link mode.</p>
+  <div class="row"><button id="mp-nhost">Host nearby game</button><button id="mp-nfind">Find nearby games</button></div>
+  <div id="mp-nlist" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+  <p>Nearby = same Wi-Fi/network and same game. Or use manual codes:</p>
+  <div class="row">
+    <div class="col"><button id="mp-host">Host a game</button>
+      <textarea id="mp-offer" readonly placeholder="Your host code appears here" hidden></textarea>
+      <button id="mp-copy-offer" hidden>Copy host code</button>
+      <textarea id="mp-answer" placeholder="Paste your friend's reply code here" hidden></textarea>
+      <button id="mp-connect" hidden>Connect</button></div>
+    <div class="col"><button id="mp-joinbtn">Join a game</button>
+      <textarea id="mp-code" placeholder="Paste the host's code here" hidden></textarea>
+      <button id="mp-join" hidden>Create reply code</button>
+      <textarea id="mp-reply" readonly placeholder="Your reply code appears here" hidden></textarea>
+      <button id="mp-copy-reply" hidden>Copy reply code</button></div>
   </div>
-
-  <div id="gb-game" hidden>
-    <canvas id="gb-screen" width="240" height="160"></canvas>
-  </div>
-  <div class="bar" id="gb-controls" hidden>
-    <button id="gb-pause">Pause</button>
-    <button id="gb-reset">Reset</button>
-    <select id="gb-aspect" title="Aspect ratio (changing it restarts the game)">
-      <option value="orig">Original 3:2</option>
-      <option value="wide" id="gb-opt-wide" hidden>Widescreen mod</option>
-      <option value="f304">Forced wide 304px (experimental)</option>
-      <option value="f400">Forced wide 400px (experimental)</option>
-    </select>
-    <select id="gb-scale" title="Scale">
-      <option value="1">1x</option><option value="2">2x</option><option value="3">3x</option><option value="4" selected>4x</option>
-    </select>
-    <button id="gb-load">Load ROM&hellip;</button>
-    <button id="gb-mute" title="Mute / unmute (M)">Sound: on</button>
-    <input type="range" id="gb-vol" min="0" max="100" value="60" title="Volume" style="width:80px">
-    <button id="gb-save" title="Download the recompiled JavaScript for this ROM">Download .js</button>
-    <button id="gb-mpbtn" title="Play a link-cable game with a friend over WebRTC">Multiplayer</button>
-    <span id="gb-fps"></span>
-  </div>
-  <div id="gb-mp" hidden>
-    <h2>Link cable multiplayer (2 players)</h2>
-    <p>Both players load the <b>same ROM</b>. One hosts, the other joins; you swap one code each (chat, DM, anything). No server involved. The game restarts on both sides when the link comes up, and works for games that use the GBA multi-player link mode.</p>
-    <div class="row"><button id="mp-nhost">Host nearby game</button><button id="mp-nfind">Find nearby games</button></div>
-    <div id="mp-nlist" style="margin:6px 0;font-size:14px"></div>
-    <p style="font-size:12px;color:#8b93a1">Nearby = same Wi-Fi/network and same game. Or use manual codes:</p>
-    <div class="row">
-      <div class="col"><button id="mp-host">Host a game</button>
-        <textarea id="mp-offer" readonly placeholder="Your host code appears here" hidden></textarea>
-        <button id="mp-copy-offer" hidden>Copy host code</button>
-        <textarea id="mp-answer" placeholder="Paste your friend's reply code here" hidden></textarea>
-        <button id="mp-connect" hidden>Connect</button></div>
-      <div class="col"><button id="mp-joinbtn">Join a game</button>
-        <textarea id="mp-code" placeholder="Paste the host's code here" hidden></textarea>
-        <button id="mp-join" hidden>Create reply code</button>
-        <textarea id="mp-reply" readonly placeholder="Your reply code appears here" hidden></textarea>
-        <button id="mp-copy-reply" hidden>Copy reply code</button></div>
-    </div>
-    <div class="row"><button id="mp-off" hidden>Disconnect</button><span id="mp-status" style="color:#8b93a1;font-size:13px"></span></div>
-  </div>
-  <p id="gb-status"></p>
-
-  <table>
-    <tr><td>D-pad</td><td><kbd>&larr;</kbd> <kbd>&uarr;</kbd> <kbd>&darr;</kbd> <kbd>&rarr;</kbd></td></tr>
-    <tr><td>A / B</td><td><kbd>X</kbd> / <kbd>Z</kbd></td></tr>
-    <tr><td>L / R</td><td><kbd>A</kbd> / <kbd>S</kbd></td></tr>
-    <tr><td>Start / Select</td><td><kbd>Enter</kbd> / <kbd>Shift</kbd> or <kbd>Backspace</kbd></td></tr>
-  </table>
-</main>
+  <div class="row"><button id="mp-off" hidden>Disconnect</button><span id="mp-status"></span></div>
+</div>
+<div id="help">D-PAD ARROWS · A X · B Z · L A · R S · START ENTER · SELECT SHIFT/BKSP · M MUTE · DROP A ROM TO SWAP GAMES, CLICK THE CARTRIDGE TO EJECT</div>
 
 <script src="gba2js.js"></script>
 <script src="ppu.js"></script>
@@ -103,7 +165,7 @@
   // Everything lives in this closure: the generated game.js declares many globals (rom, m, r, w, rt, ...).
   const $ = id => document.getElementById(id);
   const FRAME_MS = 1000 / 59.7275, CYCLES_PER_FRAME = 280896;
-  let curKeys = 0, api = null, ppu = null, apu = null, running = false, acc = 0, last = 0, fpsT = 0, fpsN = 0, keysBound = false, looping = false, lastCode = '', lastName = 'game.js', saveKey = null, saveT = 0, lastRom = null, lastJs = null, profile = null;
+  let curKeys = 0, api = null, ppu = null, apu = null, running = false, acc = 0, last = 0, fpsT = 0, fpsN = 0, keysBound = false, kb = null, looping = false, lastCode = '', lastName = 'game.js', saveKey = null, saveT = 0, lastRom = null, lastJs = null, profile = null;
 
   const link = GBALink.create({
     hello: () => ({ code: api ? api.header.gameCode : '', title: api ? api.header.title : '', size: api ? api.header.romSizeKB : 0 }),
@@ -165,8 +227,9 @@
   async function loadFile(f) {
     if (!f) return;
     try {
+      await insertCart(f.name.replace(/\.[^.]*$/, ''));        // cartridge slide-in + power-on, then compile
       status('Recompiling ' + f.name + '\u2026');
-      await new Promise(r => setTimeout(r, 20));                 // let the status paint
+      await new Promise(r => setTimeout(r, 30));                 // let the status paint
       if (/\.js$/i.test(f.name)) {
         lastJs = await f.text(); lastName = f.name;
         const m = /const ROM_B64 = '([^']+)'/.exec(lastJs);      // recover the ROM so a widescreen patch can be applied
@@ -175,7 +238,7 @@
         lastJs = null; lastRom = new Uint8Array(await f.arrayBuffer()); lastName = f.name.replace(/\.[^.]*$/, '') + '.js';
       }
       build();
-    } catch (e) { status('Could not load ' + f.name + ': ' + e.message); console.error(e); }
+    } catch (e) { if (e === 'cancel') return; status('Could not load ' + f.name + ': ' + e.message); console.error(e); }
   }
 
   // Compile lastRom/lastJs for the current aspect choice and start it. With a widescreen profile for the game the ROM is
@@ -201,9 +264,9 @@
   }
 
   function setScale(n) {
-    const w = ppu ? ppu.width : 240;
-    $('gb-screen').style.width = (w * n) + 'px';
-    $('gb-screen').style.height = (160 * n) + 'px';
+    const w = ppu ? ppu.width : 240, s = Math.min(480 / w, 320 / 160);
+    $('gb-screen').style.width = (w * s) + 'px';
+    $('gb-screen').style.height = (160 * s) + 'px';
   }
 
   function start() {
@@ -212,14 +275,14 @@
     const h = api.header;
     $('gb-title').textContent = h.title || 'Game Boy';
     $('gb-sub').textContent = h.cartTypeName + ' \u00b7 ' + h.romSizeKB + ' KB ROM' + (h.ramSizeKB ? ' \u00b7 ' + h.ramSizeKB + ' KB RAM' : '');
-    $('gb-loader').hidden = true; $('gb-game').hidden = false; $('gb-controls').hidden = false;
+    $('gb-controls').hidden = false; $('ov').classList.add('gone'); $('gb-eject').disabled = false;
     status('');
     ppu = GBAPPU.create($('gb-screen'), api, { profile: profile });
     if (!keysBound) {                                            // bind once; always talks to the current ROM
       keysBound = true;
-      GBAPPU.bindKeys({ setKeys: function (m) { curKeys = m; if (!link.active) api.setKeys(m); } }, window);
+      kb = GBAPPU.bindKeys({ setKeys: function (m) { curKeys = m; if (!link.active) api.setKeys(m); } }, window);
     }
-    setScale($('gb-scale').value);
+    setScale();
     status(profile ? 'Widescreen: ' + profile.name : '');
     GBAAPU.resume();                                              // loading a ROM is a user gesture
     apu = GBAAPU.create(api);
@@ -275,7 +338,7 @@
   ['pointerdown', 'keydown', 'touchstart'].forEach(ev => addEventListener(ev, () => GBAAPU.resume()));
   //          // autoplay-policy fallback
   $('gb-aspect').onchange = function () { this.blur(); if (lastRom) build(); };
-  $('gb-scale').onchange = function () { setScale(this.value); this.blur(); };
+  
 
   $('gb-file').onchange = function () { loadFile(this.files[0]); this.value = ''; };
   $('gb-save').onclick = function () {
@@ -285,10 +348,74 @@
     a.download = lastName; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
-  $('gb-load').onclick = function () { $('gb-file').click(); };
+  
+
+  /* ---------- cartridge + console shell ---------- */
+  const cart = $('cart'), gbEl = $('gb'), sleep = ms => new Promise(r => setTimeout(r, ms)), CART_IN = 150, IDLE = 300;
+  let view = 'idle', powered = false, cartTok = 0, curAnim = null;
+  function curY() { try { const t = getComputedStyle(cart).transform; return t === 'none' ? 0 : (new DOMMatrix(t).m42 || 0); } catch (e) { return 0; } }
+  function slide(to, ms, kf) { const from = curY(); if (curAnim) curAnim.cancel(); cart.style.transform = 'translateY(' + to + 'px)';
+    curAnim = cart.animate(kf || [{ transform: 'translateY(' + from + 'px)' }, { transform: 'translateY(' + to + 'px)' }], { duration: ms, easing: kf ? 'linear' : 'cubic-bezier(.45,0,.25,1)' });
+    return curAnim.finished.then(() => {}, () => {}); }
+  function setPower(on) { powered = on; document.body.classList.toggle('powered', on); }
+  function setCartTitle(t) { if (!t) return; t = String(t).replace(/_+/g, ' ').trim().slice(0, 32); const e = $('cartTitle'); e.textContent = t; e.style.fontSize = t.length > 22 ? '8px' : t.length > 14 ? '10px' : '12px'; }
+  function setLabel(name) { if (name == null) { cart.classList.add('empty'); $('cartTitle').textContent = 'INSERT GAME'; $('cartTitle').style.fontSize = ''; return; }
+    let h = 0; for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
+    cart.style.setProperty('--lc', 'hsl(' + h + ' 62% 72%)'); cart.style.setProperty('--lt', 'hsl(' + h + ' 55% 16%)'); cart.classList.remove('empty'); setCartTitle(name); }
+  function burst() { const fx = $('fx'); $('flash').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 420, easing: 'ease-out' });
+    for (let i = 0; i < 16; i++) { const p = document.createElement('i'), a = -Math.PI / 2 + (Math.random() - .5) * 2.4, d = 40 + Math.random() * 110;
+      p.style.cssText = 'position:absolute;left:' + (230 + Math.random() * 300) + 'px;top:224px;width:6px;height:6px;background:' + (i % 3 ? '#9bbc0f' : '#fff7a8'); fx.appendChild(p);
+      p.animate([{ transform: 'translate(0,0)', opacity: 1 }, { transform: 'translate(' + Math.cos(a) * d + 'px,' + Math.sin(a) * d * .8 + 'px) scale(.3)', opacity: 0 }], { duration: 450 + Math.random() * 350, easing: 'cubic-bezier(.1,.7,.3,1)' }).finished.then(() => p.remove(), () => p.remove()); } }
+  async function insertCart(name) { const tok = ++cartTok; setPower(false); $('ov').classList.remove('gone');
+    const hasConsole = document.body.classList.contains('has-cart');
+    if (hasConsole && curY() > 40) { view = 'full'; fit(); await slide(0, 500); if (tok !== cartTok) throw 'cancel'; }
+    setLabel(name || 'GAME');
+    if (!hasConsole) { document.body.classList.add('has-cart'); view = 'full'; fit(); await Promise.all([slide(0, 900), sleep(900)]); if (tok !== cartTok) throw 'cancel'; }
+    await sleep(200); if (tok !== cartTok) throw 'cancel';
+    await slide(CART_IN, 1000, [{ transform: 'translateY(0px)', easing: 'ease-out' }, { transform: 'translateY(-14px)', offset: .22, easing: 'cubic-bezier(.5,0,.9,.6)' }, { transform: 'translateY(' + (CART_IN + 10) + 'px)', offset: .88, easing: 'ease-out' }, { transform: 'translateY(' + CART_IN + 'px)' }]);
+    if (tok !== cartTok) throw 'cancel';
+    gbEl.classList.add('click'); setTimeout(() => gbEl.classList.remove('click'), 170); burst(); view = 'compact'; fit();
+    await sleep(450); if (tok !== cartTok) throw 'cancel';
+    setPower(true); }
+  async function ejectCart() { const tok = ++cartTok; running = false; if (apu) apu.suspend(); link.close(); lastRom = lastJs = null; lastCode = '';
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    $('gb-eject').disabled = true; $('gb-controls').hidden = true; $('gb-mp').hidden = true; $('gb-sub').textContent = ''; status('cartridge ejected'); $('gb-fps').textContent = '';
+    ppu && ppu.clear(); setPower(false); $('ov').classList.remove('gone'); api = null;
+    view = 'full'; fit(); await slide(0, 550); if (tok !== cartTok) return; setLabel(null); await sleep(200); if (tok !== cartTok) return;
+    document.body.classList.remove('has-cart'); view = 'idle'; fit(); await slide(IDLE, 900); }
+  cart.addEventListener('click', () => { if (cart.classList.contains('empty')) $('gb-file').click(); else ejectCart(); });
+  $('gb-eject').onclick = function () { this.blur(); ejectCart(); };
+  $('ov').addEventListener('click', () => $('gb-file').click());
+  gbEl.addEventListener('contextmenu', e => e.preventDefault());
+  function toggleFS() { if (!api) return; const w = $('screenwrap'); if (document.fullscreenElement) document.exitFullscreen(); else if (w.requestFullscreen) w.requestFullscreen().catch(() => {}); }
+  $('gb-fs').onclick = function () { this.blur(); toggleFS(); };
+  const VIEWS = { idle: [380, -10], full: [700, 0], compact: [700, -130] };
+  function fit() { const z = $('gb-scale').value || 'fit', W = 760, v = VIEWS[view], H = v[0] > 0 ? v[0] : 700 - 130,
+      s = z === 'fit' ? Math.max(.3, Math.min(2, (innerWidth - 20) / W, (innerHeight - 190) / (view === 'compact' ? 570 : view === 'idle' ? 380 : 700))) : (+z) / 100;
+    const h = view === 'compact' ? 570 : view === 'idle' ? 380 : 700;
+    $('stage').style.transform = 'scale(' + s + ') translateY(' + (view === 'compact' ? -130 : view === 'idle' ? -10 : 0) + 'px)'; $('fit').style.width = W * s + 'px'; $('fit').style.height = h * s + 'px'; }
+  try { $('gb-scale').value = localStorage.getItem('gba2js:zoom') || 'fit'; } catch (e) {} if (!$('gb-scale').value) $('gb-scale').value = 'fit';
+  $('gb-scale').onchange = function () { try { localStorage.setItem('gba2js:zoom', this.value); } catch (e) {} this.blur(); fit(); };
+  addEventListener('resize', fit); $('stage').style.transition = $('fit').style.transition = 'none'; fit(); cart.style.transform = 'translateY(' + IDLE + 'px)';
+  setTimeout(() => { $('stage').style.transition = $('fit').style.transition = ''; }, 80);
+  addEventListener('dragover', () => $('screenwrap').classList.add('drag')); addEventListener('dragleave', () => $('screenwrap').classList.remove('drag')); addEventListener('drop', () => $('screenwrap').classList.remove('drag'));
+
+  /* ---------- on-screen buttons (touch / mouse) ---------- */
+  let tmask = 0;
+  function tset(m) { if (!kb || m === tmask) return; const on = m & ~tmask, off = tmask & ~m; tmask = m; if (on) kb.press(on); if (off) kb.release(off);
+    document.querySelectorAll('[data-b]').forEach(b => b.classList.toggle('on', !!(tmask & +b.dataset.b)));
+    const c = $('cross').style; c.setProperty('--rx', (m & 16 ? 1 : 0) - (m & 32 ? 1 : 0)); c.setProperty('--ry', (m & 128 ? 1 : 0) - (m & 64 ? 1 : 0)); }
+  document.querySelectorAll('[data-b]').forEach(b => { const m = +b.dataset.b, own = () => (tmask & 0x0F | tmask & 0x300);
+    b.addEventListener('pointerdown', e => { b.setPointerCapture(e.pointerId); tset(tmask | m); e.preventDefault(); });
+    const up = () => tset(tmask & ~m); b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); });
+  const dp = $('dpad');
+  function dpSet(e) { const r = dp.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5; let m = 0;
+    if (Math.hypot(x, y) > .1) { if (x > .16) m |= 16; if (x < -.16) m |= 32; if (y > .16) m |= 128; if (y < -.16) m |= 64; } tset((tmask & 0x30F) | m); }
+  dp.addEventListener('pointerdown', e => { dp.setPointerCapture(e.pointerId); dpSet(e); e.preventDefault(); });
+  dp.addEventListener('pointermove', e => { if (dp.hasPointerCapture(e.pointerId)) dpSet(e); });
+  const dpUp = () => tset(tmask & 0x30F); dp.addEventListener('pointerup', dpUp); dp.addEventListener('pointercancel', dpUp);
   addEventListener('dragover', e => e.preventDefault());
   addEventListener('drop', e => { e.preventDefault(); loadFile(e.dataTransfer.files[0]); });
-  status('Choose or drop a .gba file to begin.');
 })();
 </script>
 </body>
