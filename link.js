@@ -10,6 +10,15 @@
     // TURN relay fallback: needed when the two devices are on different networks / behind strict NATs (STUN alone fails there)
     { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }];
   const PREFIX = 'GBA1-';
+  let RELAY = [];          // your own Metered TURN servers (see setRelay); replaces the shared public relay when set
+  async function setRelay(app, key) {
+    RELAY = []; app = (app || '').trim().replace(/^https?:\/\//, '').replace(/\.metered\.live.*$/, ''); key = (key || '').trim();
+    if (!app || !key) return 'Using the default relay.';
+    const r = await fetch('https://' + app + '.metered.live/api/v1/turn/credentials?apiKey=' + encodeURIComponent(key));
+    if (!r.ok) throw new Error('Metered rejected that app name / API key (HTTP ' + r.status + ').');
+    const list = await r.json(); if (!Array.isArray(list) || !list.length) throw new Error('Metered returned no servers.');
+    RELAY = list; return 'Relay ready (' + list.length + ' servers).';
+  }
 
   const b64u = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   const unb64u = t => Uint8Array.from(atob(t.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -45,7 +54,7 @@
 
     function setup() {
       L.close(true);
-      pc = new RTCPeerConnection({ iceServers: ICE });
+      pc = new RTCPeerConnection({ iceServers: RELAY.length ? ICE.slice(0, 2).concat(RELAY) : ICE });
       pc.onconnectionstatechange = () => { if (pc && (pc.connectionState === 'failed' || pc.connectionState === 'disconnected' || pc.connectionState === 'closed')) drop('Connection lost.'); };
     }
     function wire(c) {
@@ -157,5 +166,5 @@
     L.afterFrame = function () {};
     return L;
   }
-  global.GBALink = { create };
+  global.GBALink = { create, setRelay };
 })(typeof window !== 'undefined' ? window : globalThis);
