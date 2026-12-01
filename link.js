@@ -1,11 +1,11 @@
 /* GBALink - 2-player link cable over WebRTC, no server: host and guest swap one short code each (copy/paste).
  *
  * Input lockstep: each tab emulates both consoles (api.sio, multi-player mode) in perfect lockstep and the tabs only swap
- * controller input (applied INPUT_DELAY frames later on both sides). 2 players, same ROM required, game resets on link-up.
+ * controller input (applied DELAY frames later on both sides). 2 players, same ROM required, game resets on link-up.
  */
 (function (global) {
   'use strict';
-  const INPUT_DELAY = 3;   // frames between pressing a button and both consoles seeing it (3 = 50 ms; raise for laggy connections)
+  const DELAY_MIN = 2, DELAY_MAX = 10, FRAME_MS = 1000 / 59.7275;   // input delay (frames between pressing a button and both consoles seeing it) is measured per connection from the ping
   const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun.cloudflare.com:3478' },
     // TURN relay fallback: needed when the two devices are on different networks / behind strict NATs (STUN alone fails there)
     { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }];
@@ -56,7 +56,7 @@
 
   function create(cb) {
     const L = { role: -1, active: false, f: 0, state: 'idle' };
-    let pc = null, ch = null, own = {}, peer = {}, helloMine = null, gotHello = false, stalled = false, stallT = 0;
+    let DELAY = 4, pc = null, ch = null, own = {}, peer = {}, helloMine = null, gotHello = false, stalled = false, stallT = 0;
     const say = (s, st) => { if (st) L.state = st; cb.onStatus && cb.onStatus(s, L.state); };
 
     function setup() {
@@ -75,15 +75,33 @@
           const mine = cb.hello();
           if (m.h.code !== mine.code || m.h.size !== mine.size) { say('You are not running the same game (' + m.h.title + ' vs ' + mine.title + '). Load the same ROM on both sides.', 'error'); L.close(); return; }
           gotHello = true;
-          if (L.role === 0) { ch.send(JSON.stringify({ k: 'go' })); begin(); }
-        } else if (m.k === 'go' && L.role === 1) begin();
+          if (L.role === 0) measure().then(d => { if (!ch) return; ch.send(JSON.stringify({ k: 'go', d: d })); begin(d); });
+        } else if (m.k === 'go' && L.role === 1) begin(m.d);
+        else if (m.k === 'ping') { try { ch.send(JSON.stringify({ k: 'pong', t: m.t })); } catch (x) {} }
+        else if (m.k === 'pong') { if (onPong) onPong(); }
         else if (m.k === 'f') { peer[m.f] = m; }
         else if (m.k === 'x') { checkSync(m.f, m.h); }
       };
     }
-    function begin() {
-      desynced = false; L.desync = ''; for (const k in myh) delete myh[k]; for (const k in theirh) delete theirh[k]; L.f = 0; sent = -1; for (const k in loc) delete loc[k]; peer = {}; for (let i = 0; i < INPUT_DELAY; i++) { loc[i] = 0; peer[i] = { key: 0 }; } L.active = true;
-      say('Link up - you are Player ' + (L.role + 1) + '. The game was reset on both sides.', 'linked');
+    // host measures the round trip (8 pings, first one ignored as warm-up) and picks the input delay for BOTH sides: it must cover the
+    // one-way trip of the slower samples, otherwise every frame stalls waiting for the other player's input (= the lag)
+    let onPong = null;
+    function measure() {
+      return new Promise(res => {
+        const r = []; let t0 = 0, tm = 0;
+        const fin = () => { onPong = null; clearTimeout(tm); r.shift(); r.sort((a, b) => a - b);
+          const worst = r.length ? r[Math.max(0, r.length - 2)] : 200; L.rtt = r.length ? r[r.length >> 1] : worst;
+          res(Math.max(DELAY_MIN, Math.min(DELAY_MAX, Math.ceil(worst / 2 / FRAME_MS) + 1))); };
+        const next = () => { if (r.length >= 8) return fin(); t0 = performance.now(); try { ch.send(JSON.stringify({ k: 'ping', t: t0 })); } catch (e) { return fin(); }
+          tm = setTimeout(() => { r.push(1000); next(); }, 1000); };
+        onPong = () => { clearTimeout(tm); r.push(performance.now() - t0); next(); };
+        next();
+      });
+    }
+    function begin(d) {
+      DELAY = Math.max(DELAY_MIN, Math.min(DELAY_MAX, d | 0 || 4)); L.delay = DELAY;
+      desynced = false; L.desync = ''; for (const k in myh) delete myh[k]; for (const k in theirh) delete theirh[k]; L.f = 0; sent = -1; for (const k in loc) delete loc[k]; peer = {}; for (let i = 0; i < DELAY; i++) { loc[i] = 0; peer[i] = { key: 0 }; } L.active = true;
+      say('Link up - you are Player ' + (L.role + 1) + '. The game was reset on both sides. Input delay ' + DELAY + ' frames' + (L.rtt ? ' (ping ~' + Math.round(L.rtt) + ' ms)' : '') + '.', 'linked');
       cb.onStart(L.role);   // index.html builds the second (remote) core here and calls L.setRemote
     }
     function drop(msg) {
@@ -121,7 +139,7 @@
 
     // INPUT LOCKSTEP. Every tab runs BOTH consoles (host = ID 0, guest = ID 1) in perfect lockstep, exactly like a real cable
     // (the two cores alternate every Q cycles, master transfers complete instantly with the guest core's SIOMLT_SEND), and
-    // the tabs only exchange the controller state of their own player, applied INPUT_DELAY frames later on both sides.
+    // the tabs only exchange the controller state of their own player, applied DELAY frames later on both sides.
     // This keeps Nintendo's packet link libraries happy, which need word-exact timing between the two consoles.
     // L.f = frame index; beforeFrame() === false means "wait for the other player's input".
     // desync detector: every SYNC_EVERY frames each tab hashes both consoles and compares with the other tab
@@ -146,7 +164,7 @@
     const unstall = () => { if (stalled) { stalled = false; if (shown) { shown = false; say('Link up - you are Player ' + (L.role + 1) + '.'); } } };
     L.beforeFrame = function (api) {
       while (sent < L.f) {                                   // publish my controller state for frame sent+1+INPUT_DELAY
-        sent++; const f = sent + INPUT_DELAY, k = curKeys() | 0; loc[f] = k;
+        sent++; const f = sent + DELAY, k = curKeys() | 0; loc[f] = k;
         try { ch.send(JSON.stringify({ k: 'f', f: f, key: k })); } catch (e) {}
       }
       if (!peer[L.f]) return stall();

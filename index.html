@@ -380,13 +380,14 @@ body:not(.powered) #ov>*{visibility:hidden}
   function pump() {
       try {
         let n = 0;
-        while (acc >= FRAME_MS && n < 3) {
+        const lk = link.active, maxN = lk ? 5 : 3;                  // linked: make up frames lost to waiting for the other player
+        while (acc >= FRAME_MS && n < maxN) {
           if (link.active && !link.beforeFrame(api)) break;      // waiting for the other player
           if (link.active && link.runFrame) link.runFrame(api, CYCLES_PER_FRAME); else api.runCycles(CYCLES_PER_FRAME); apu.flush();
           if (link.active) link.afterFrame(api);
           acc -= FRAME_MS; n++;
         }
-        if (acc > FRAME_MS) acc = FRAME_MS;
+        if (acc > FRAME_MS * (lk ? 4 : 1)) acc = FRAME_MS * (lk ? 4 : 1);
         fpsN += n;
       } catch (e) {
         running = false; $('gb-pause').textContent = 'Resume';
