@@ -77,6 +77,12 @@ body:not(.powered) #ov>*{visibility:hidden}
 #ss b.on{transform:translateY(3px);box-shadow:0 1px 0 #34296e}
 #spk{position:absolute;left:898px;top:372px;width:116px;transform:rotate(-11deg)}
 #spk i{display:block;height:8px;border-radius:4px;background:#1c1440;margin-bottom:14px;box-shadow:0 1px 0 rgba(255,255,255,.16)}
+#screenwrap:fullscreen{background:#000;box-shadow:none;border-radius:0}
+#screenwrap:fullscreen::after{display:none}
+#screenwrap:fullscreen #gb-game{position:absolute;inset:0}
+#screenwrap:fullscreen #gb-screen{width:100vw!important;height:100vh!important;object-fit:contain}
+#screenwrap:-webkit-full-screen{background:#000;box-shadow:none}
+#screenwrap:-webkit-full-screen #gb-screen{width:100vw!important;height:100vh!important;object-fit:contain}
 /* toolbar */
 #ctl{display:flex;gap:12px;align-items:center;flex-wrap:wrap;justify-content:center;margin-top:14px;max-width:700px}
 .btn,select,input[type=file]{font:9px var(--px);color:#c8e070;background:var(--g1);border:2px solid var(--g3);padding:9px 11px;cursor:pointer;box-shadow:0 4px 0 #061a06;border-radius:0;text-transform:uppercase}
