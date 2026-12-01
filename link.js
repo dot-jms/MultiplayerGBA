@@ -10,14 +10,21 @@
     // TURN relay fallback: needed when the two devices are on different networks / behind strict NATs (STUN alone fails there)
     { urls: ['turn:openrelay.metered.ca:80', 'turn:openrelay.metered.ca:443', 'turn:openrelay.metered.ca:443?transport=tcp'], username: 'openrelayproject', credential: 'openrelayproject' }];
   const PREFIX = 'GBA1-';
-  let RELAY = [];          // your own Metered TURN servers (see setRelay); replaces the shared public relay when set
-  async function setRelay(app, key) {
-    RELAY = []; app = (app || '').trim().replace(/^https?:\/\//, '').replace(/\.metered\.live.*$/, ''); key = (key || '').trim();
-    if (!app || !key) return 'Using the default relay.';
-    const r = await fetch('https://' + app + '.metered.live/api/v1/turn/credentials?apiKey=' + encodeURIComponent(key));
-    if (!r.ok) throw new Error('Metered rejected that app name / API key (HTTP ' + r.status + ').');
-    const list = await r.json(); if (!Array.isArray(list) || !list.length) throw new Error('Metered returned no servers.');
-    RELAY = list; return 'Relay ready (' + list.length + ' servers).';
+  // Metered TURN relay for different networks. Hardcoded on purpose: not user-configurable, edit here only.
+  const RELAY_APP = 'gba-link', RELAY_KEY = '0a3baf5aebd1e571523f6acc4f9fcd4c32e5';
+  const RELAY_TTL = 60 * 60 * 1000;   // reuse fetched credentials for 1h (also across reloads) so the Metered API is hit as rarely as possible
+  let RELAY = [], relayP = null;
+  // Lazy: nothing is fetched until someone actually hosts/joins, and at most once per page load (or per TTL). Failure just falls back to the default relay.
+  function loadRelay() {
+    if (RELAY.length) return Promise.resolve();
+    if (relayP) return relayP;
+    try { const c = JSON.parse(localStorage.getItem('gba2js:relaycache') || 'null'); if (c && Array.isArray(c.l) && c.l.length && Date.now() - c.t < RELAY_TTL) { RELAY = c.l; return Promise.resolve(); } } catch (e) {}
+    relayP = fetch('https://' + RELAY_APP + '.metered.live/api/v1/turn/credentials?apiKey=' + encodeURIComponent(RELAY_KEY))
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(list => { if (Array.isArray(list) && list.length) { RELAY = list; try { localStorage.setItem('gba2js:relaycache', JSON.stringify({ t: Date.now(), l: list })); } catch (e) {} } })
+      .catch(() => {})
+      .then(() => { relayP = null; });
+    return relayP;
   }
 
   const b64u = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -89,7 +96,7 @@
 
     // host: returns the code to give to the guest, then call accept(replyCode)
     L.host = async function () {
-      setup(); L.role = 0; say('Creating code…', 'hosting');
+      await loadRelay(); setup(); L.role = 0; say('Creating code…', 'hosting');
       wire(pc.createDataChannel('gba', { ordered: true }));
       await pc.setLocalDescription(await pc.createOffer()); await gathered(pc);
       say('Send this code to your friend, then paste their reply below.', 'hosting');
@@ -102,7 +109,7 @@
     };
     // guest: returns the reply code to send back to the host
     L.join = async function (code) {
-      const offer = await unpack(code);
+      const offer = await unpack(code); await loadRelay();
       setup(); L.role = 1; say('Creating reply…', 'joining');
       pc.ondatachannel = e => wire(e.channel);
       await pc.setRemoteDescription(offer);
@@ -166,5 +173,5 @@
     L.afterFrame = function () {};
     return L;
   }
-  global.GBALink = { create, setRelay };
+  global.GBALink = { create };
 })(typeof window !== 'undefined' ? window : globalThis);
