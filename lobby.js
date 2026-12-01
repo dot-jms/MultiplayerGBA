@@ -1,6 +1,6 @@
-/* GBALobby - "games near me": serverless discovery over a public MQTT-over-WebSocket broker (signaling only; game data
- * still flows peer-to-peer via WebRTC). Players sharing a public IP (same Wi-Fi/home) + same game see each other's hosted
- * games and can click Join. Offer/answer codes are exchanged automatically through the broker. */
+/* GBALobby - online lobby: serverless discovery over a public MQTT-over-WebSocket broker (signaling only; game data
+ * still flows peer-to-peer via WebRTC). Everyone who loaded the same game sees each other's hosted
+ * games (any network) and can click Join. Offer/answer codes are exchanged automatically through the broker. */
 (function (global) {
   'use strict';
   const BROKERS = ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt', 'wss://test.mosquitto.org:8081'];
@@ -37,12 +37,6 @@
   }
 
   async function sha(s) { const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s))); return [...h.slice(0, 6)].map(x => x.toString(16).padStart(2, '0')).join(''); }
-  async function publicIp() {
-    for (const u of ['https://api64.ipify.org?format=json', 'https://api.ipify.org?format=json'])
-      try { const r = await fetch(u); return (await r.json()).ip; } catch (e) {}
-    throw new Error('Could not detect your network (offline or blocked).');
-  }
-
   // cfg: { link, gameKey(), onList(list), onStatus(msg) }
   global.GBALobby = function (cfg) {
     const L = {}, me = Math.random().toString(36).slice(2, 10), games = {};
@@ -52,27 +46,28 @@
       let m; try { m = JSON.parse(body); } catch (e) { return; }
       if (topic === base + '/ads') {
         if (m.id === me) return;
-        if (m.gone) delete games[m.id]; else games[m.id] = { id: m.id, name: m.name, offer: m.offer, t: Date.now() };
+        if (typeof m.id !== 'string' || m.id.length > 16) return;
+        if (m.gone) delete games[m.id]; else if (typeof m.offer === 'string' && m.offer.length < 30000) games[m.id] = { id: m.id, name: String(m.name || 'Player').slice(0, 16), offer: m.offer, t: Date.now() };
         emit();
       } else if (topic === base + '/to/' + me && hosting && m.answer) {
         try { await cfg.link.accept(m.answer); hosting = false; clearInterval(advT); mq.pub(base + '/ads', JSON.stringify({ id: me, gone: 1 })); } catch (e) { cfg.onStatus(e.message); }
       }
     }
     L.start = async function () {
-      L.stop(); cfg.onStatus('Looking for games near you…');
-      const ip = await publicIp(); base = 'gba-link/v1/' + await sha(ip + '|' + cfg.gameKey());
+      L.stop(); cfg.onStatus('Connecting to the lobby…');
+      base = 'gba-link/v1/online/' + await sha(cfg.gameKey());
       let err;
       for (const u of BROKERS) { try { mq = MQTT(u, onMsg); await mq.open(); err = null; break; } catch (e) { err = e; mq = null; } }
       if (!mq) throw new Error('Could not reach a lobby broker (' + (err && err.message) + '). Use the manual code method below.');
       mq.onclose = () => { if (mq) cfg.onStatus('Lobby connection lost.'); };
       mq.sub(base + '/ads'); mq.sub(base + '/to/' + me);
-      sweep = setInterval(emit, 3000); cfg.onStatus('Searching near you (same Wi-Fi/network, same game)…');
+      sweep = setInterval(emit, 3000); cfg.onStatus('Searching for online games (same game)…');
     };
     L.host = async function (name) {
       if (!mq) await L.start();
       offer = await cfg.link.host(); hosting = true;
       const ad = () => mq && mq.ready && mq.pub(base + '/ads', JSON.stringify({ id: me, name: name || 'Player', offer }));
-      ad(); advT = setInterval(ad, 3000); cfg.onStatus('Hosting - waiting for a nearby player to join…');
+      ad(); advT = setInterval(ad, 3000); cfg.onStatus('Hosting - waiting for a player to join…');
     };
     L.join = async function (id) {
       const g = games[id]; if (!g) throw new Error('That game is gone.');

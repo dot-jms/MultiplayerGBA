@@ -154,10 +154,10 @@ body:not(.powered) #ov>*{visibility:hidden}
 <div id="gb-status"></div><h1 id="gb-title"></h1><div id="gb-sub"></div><span id="gb-fps"></span>
 <div id="gb-mp" hidden>
   <h2>Link cable multiplayer (2 players)</h2>
-  <p>Both players load the SAME ROM. One hosts, the other joins; you swap one code each (chat, DM, anything). No server involved. The game restarts on both sides when the link comes up, and works for games that use the GBA multi-player link mode.</p>
-  <div class="row"><button id="mp-nhost">Host nearby game</button><button id="mp-nfind">Find nearby games</button></div>
+  <p>Both players load the SAME ROM. One hosts, the other joins; you swap one code each (chat, DM, anything). Game data goes peer-to-peer (a relay is used automatically when needed). The game restarts on both sides when the link comes up, and works for games that use the GBA multi-player link mode.</p>
+  <div class="row"><input id="mp-name" maxlength="16" placeholder="Your name" style="flex:1 1 120px;font:11px ui-monospace,monospace;padding:6px;background:#cfe36a;border:2px solid #0f380f;color:#0f380f"><button id="mp-nhost">Host online game</button><button id="mp-nfind">Find online games</button></div>
   <div id="mp-nlist" style="display:flex;gap:8px;flex-wrap:wrap"></div>
-  <p>Nearby = same Wi-Fi/network and same game. Or use manual codes:</p>
+  <p>Online lobby: everyone with the same game loaded can see and join hosted games. Or use manual codes:</p>
   <div class="row">
     <div class="col"><button id="mp-host">Host a game</button>
       <textarea id="mp-offer" readonly placeholder="Your host code appears here" hidden></textarea>
@@ -290,7 +290,9 @@ body:not(.powered) #ov>*{visibility:hidden}
   $('mp-off').onclick = function () { link.close(); lobby.stop(); };
   const lobby = GBALobby({ link, gameKey: () => api ? api.header.gameCode : '', onStatus: m => mpStatus(m, 'hosting'),
     onList: l => { const el = $('mp-nlist'); el.textContent = ''; l.forEach(g => { const b = document.createElement('button'); b.textContent = 'Join ' + g.name + "'s game"; b.onclick = async () => { try { await lobby.join(g.id); } catch (e) { mpStatus(e.message); } }; el.appendChild(b); }); } });
-  $('mp-nhost').onclick = async function () { if (!api) return mpStatus('Load a ROM first.'); try { await lobby.host('Player ' + Math.floor(Math.random() * 90 + 10)); } catch (e) { mpStatus(e.message); } };
+  const playerName = () => { const n = ($('mp-name').value || '').trim().slice(0, 16) || 'Player ' + Math.floor(Math.random() * 90 + 10); try { localStorage.setItem('gba2js:name', n); } catch (e) {} return n; };
+  try { $('mp-name').value = localStorage.getItem('gba2js:name') || ''; } catch (e) {}
+  $('mp-nhost').onclick = async function () { if (!api) return mpStatus('Load a ROM first.'); try { await lobby.host(playerName()); } catch (e) { mpStatus(e.message); } };
   $('mp-nfind').onclick = async function () { if (!api) return mpStatus('Load a ROM first.'); try { await lobby.start(); } catch (e) { mpStatus(e.message); } };
 
   const status = msg => { $('gb-status').textContent = msg || ''; };
