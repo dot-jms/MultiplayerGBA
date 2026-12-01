@@ -55,7 +55,8 @@
   }
 
   function create(cb) {
-    const L = { role: -1, active: false, f: 0, state: 'idle' };
+    const L = { role: -1, active: false, f: 0, state: 'idle', stats: { rtt: 0, stalls: 0, route: '?', delay: 0 } };
+    let liveT = 0;
     let DELAY = 4, pc = null, ch = null, own = {}, peer = {}, helloMine = null, gotHello = false, stalled = false, stallT = 0;
     const say = (s, st) => { if (st) L.state = st; cb.onStatus && cb.onStatus(s, L.state); };
 
@@ -78,7 +79,7 @@
           if (L.role === 0) measure().then(d => { if (!ch) return; ch.send(JSON.stringify({ k: 'go', d: d })); begin(d); });
         } else if (m.k === 'go' && L.role === 1) begin(m.d);
         else if (m.k === 'ping') { try { ch.send(JSON.stringify({ k: 'pong', t: m.t })); } catch (x) {} }
-        else if (m.k === 'pong') { if (onPong) onPong(); }
+        else if (m.k === 'pong') { if (onPong) onPong(); else if (m.t) { const r = performance.now() - m.t; L.stats.rtt = L.stats.rtt ? L.stats.rtt * 0.7 + r * 0.3 : r; } }
         else if (m.k === 'f') { peer[m.f] = m; }
         else if (m.k === 'x') { checkSync(m.f, m.h); }
       };
@@ -100,13 +101,22 @@
     }
     function begin(d) {
       DELAY = Math.max(DELAY_MIN, Math.min(DELAY_MAX, d | 0 || 4)); L.delay = DELAY;
+      L.stats = { rtt: L.rtt || 0, stalls: 0, route: '?', delay: DELAY }; clearInterval(liveT);
+      let tick = 0;                                           // live ping every 2 s, connection route every 4 s (tiny messages; no API usage)
+      liveT = setInterval(() => { if (!ch || !L.active) return;
+        try { ch.send(JSON.stringify({ k: 'ping', t: performance.now() })); } catch (e) {}
+        if (pc && pc.getStats && tick++ % 2 === 0) pc.getStats().then(rep => { const c = {}; let pair = null;
+          rep.forEach(v => { c[v.id] = v; if (v.type === 'candidate-pair' && (v.selected || v.nominated) && v.state === 'succeeded') pair = v; });
+          if (pair && c[pair.localCandidateId] && c[pair.remoteCandidateId]) L.stats.route = (c[pair.localCandidateId].candidateType === 'relay' || c[pair.remoteCandidateId].candidateType === 'relay') ? 'relay' : 'direct';
+        }).catch(() => {});
+      }, 2000);
       desynced = false; L.desync = ''; for (const k in myh) delete myh[k]; for (const k in theirh) delete theirh[k]; L.f = 0; sent = -1; for (const k in loc) delete loc[k]; peer = {}; for (let i = 0; i < DELAY; i++) { loc[i] = 0; peer[i] = { key: 0 }; } L.active = true;
       say('Link up - you are Player ' + (L.role + 1) + '. The game was reset on both sides. Input delay ' + DELAY + ' frames' + (L.rtt ? ' (ping ~' + Math.round(L.rtt) + ' ms)' : '') + '.', 'linked');
       cb.onStart(L.role);   // index.html builds the second (remote) core here and calls L.setRemote
     }
     function drop(msg) {
       if (L.state === 'idle') return;
-      const was = L.active; L.active = false; L.state = 'idle';
+      const was = L.active; L.active = false; L.state = 'idle'; clearInterval(liveT);
       try { cb.onStop(); } catch (e) {}
       try { ch && ch.close(); pc && pc.close(); } catch (e) {} ch = pc = null;
       say(msg || (was ? 'Disconnected.' : ''), 'idle');
@@ -135,7 +145,7 @@
       say('Send this reply code back to the host. Connection starts automatically.', 'joining');
       return pack(pc.localDescription);
     };
-    L.close = function (quiet) { if (quiet) { try { ch && ch.close(); pc && pc.close(); } catch (e) {} ch = pc = null; L.active = false; L.state = 'idle'; return; } drop('Disconnected.'); };
+    L.close = function (quiet) { if (quiet) { clearInterval(liveT); try { ch && ch.close(); pc && pc.close(); } catch (e) {} ch = pc = null; L.active = false; L.state = 'idle'; return; } drop('Disconnected.'); };
 
     // INPUT LOCKSTEP. Every tab runs BOTH consoles (host = ID 0, guest = ID 1) in perfect lockstep, exactly like a real cable
     // (the two cores alternate every Q cycles, master transfers complete instantly with the guest core's SIOMLT_SEND), and
@@ -156,7 +166,7 @@
     let sent = -1, remote = null, curKeys = () => 0;
     L.setRemote = (r, keysFn) => { remote = r; curKeys = keysFn; };
     const stall = () => { const t = Date.now();
-      if (!stalled) { stalled = true; stallT = t; shown = false; }
+      if (!stalled) { stalled = true; stallT = t; shown = false; L.stats.stalls++; }
       else if (t - stallT > 3000) { shown = true; say('Still waiting for the other player (frame ' + L.f + '). Make sure their game tab is visible and not paused - browsers freeze hidden tabs.'); }
       else if (t - stallT > 500 && !shown) { shown = true; say('Waiting for the other player\u2026'); }
       return false; };

@@ -406,7 +406,7 @@ body:not(.powered) #ov>*{visibility:hidden}
       saveT = t; api.saveDirty = false;
       try { let s = ''; for (let i = 0; i < api.save.length; i++) s += String.fromCharCode(api.save[i]); localStorage.setItem(saveKey, btoa(s)); } catch (e) {}
     }
-    if (t - fpsT >= 500) { const dt = t - fpsT; $('gb-fps').textContent = Math.round(fpsN * 1000 / dt) + ' emu fps (' + Math.round(fpsN * FRAME_MS * 100 / dt) + '% speed) \u00b7 screen ' + Math.round(fpsR * 1000 / dt) + ' Hz \u00b7 ' + (apu ? apu.debug() : ''); fpsT = t; fpsN = 0; fpsR = 0; }
+    if (t - fpsT >= 500) { const dt = t - fpsT; $('gb-fps').textContent = Math.round(fpsN * 1000 / dt) + ' emu fps (' + Math.round(fpsN * FRAME_MS * 100 / dt) + '% speed) \u00b7 screen ' + Math.round(fpsR * 1000 / dt) + ' Hz \u00b7 ' + (apu ? apu.debug() : '') + (link.active && link.stats ? ' \u00b7 LINK ping ' + Math.round(link.stats.rtt) + ' ms \u00b7 delay ' + link.stats.delay + 'f \u00b7 stalls ' + link.stats.stalls + ' \u00b7 ' + link.stats.route : ''); fpsT = t; fpsN = 0; fpsR = 0; }
   }
 
   $('gb-pause').onclick = function () {
